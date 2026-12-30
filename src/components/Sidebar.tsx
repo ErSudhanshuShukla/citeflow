@@ -36,6 +36,7 @@ interface SidebarProps {
   onOpenSharedLinks: () => void;
   onOpenDocuments: () => void;
   onRequestClearAll: () => void;
+  onRequestDeleteAccount: () => void;
   onRequestLogout: () => void;
 }
 
@@ -61,6 +62,7 @@ export const Sidebar = memo(function Sidebar({
   onOpenSharedLinks,
   onOpenDocuments,
   onRequestClearAll,
+  onRequestDeleteAccount,
   onRequestLogout,
 }: SidebarProps) {
   return (
@@ -95,6 +97,7 @@ export const Sidebar = memo(function Sidebar({
           onOpenSharedLinks={onOpenSharedLinks}
           onOpenDocuments={onOpenDocuments}
           onRequestClearAll={onRequestClearAll}
+          onRequestDeleteAccount={onRequestDeleteAccount}
           onRequestLogout={onRequestLogout}
         />
 
@@ -214,6 +217,7 @@ export const Sidebar = memo(function Sidebar({
                     variant="rail"
                     align="right"
                     onClearAllChats={onRequestClearAll}
+                    onDeleteAccount={onRequestDeleteAccount}
                     onLogout={onRequestLogout}
                   />
                 </div>
@@ -222,6 +226,7 @@ export const Sidebar = memo(function Sidebar({
                   <AuthButton
                     variant="sidebar"
                     onClearAllChats={onRequestClearAll}
+                    onDeleteAccount={onRequestDeleteAccount}
                     onLogout={onRequestLogout}
                   />
                 </div>

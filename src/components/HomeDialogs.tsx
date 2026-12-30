@@ -19,6 +19,8 @@ interface HomeDialogsProps {
   deletingChat: boolean;
   clearAllOpen: boolean;
   clearingAll: boolean;
+  deleteAccountOpen: boolean;
+  deletingAccount: boolean;
   logoutOpen: boolean;
   loggingOut: boolean;
   onCloseSearch: () => void;
@@ -32,6 +34,8 @@ interface HomeDialogsProps {
   onConfirmDeleteChat: () => void;
   onCancelClearAll: () => void;
   onConfirmClearAll: () => void;
+  onCancelDeleteAccount: () => void;
+  onConfirmDeleteAccount: () => void;
   onCancelLogout: () => void;
   onStartLogout: () => void;
   onToast: (message: string) => void;
@@ -50,6 +54,8 @@ export function HomeDialogs({
   deletingChat,
   clearAllOpen,
   clearingAll,
+  deleteAccountOpen,
+  deletingAccount,
   logoutOpen,
   loggingOut,
   onCloseSearch,
@@ -63,6 +69,8 @@ export function HomeDialogs({
   onConfirmDeleteChat,
   onCancelClearAll,
   onConfirmClearAll,
+  onCancelDeleteAccount,
+  onConfirmDeleteAccount,
   onCancelLogout,
   onStartLogout,
   onToast,
@@ -131,6 +139,27 @@ export function HomeDialogs({
         loading={clearingAll}
         onCancel={onCancelClearAll}
         onConfirm={onConfirmClearAll}
+      />
+
+      <ConfirmDialog
+        open={deleteAccountOpen}
+        title="Delete account?"
+        description={
+          <>
+            This will permanently delete{" "}
+            <span className="font-medium text-white">
+              {userEmail || "your account"}
+            </span>
+            , including all chats, shared links, and Knowledge documents. This
+            action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete account"
+        loadingLabel="Deleting..."
+        variant="danger"
+        loading={deletingAccount}
+        onCancel={onCancelDeleteAccount}
+        onConfirm={onConfirmDeleteAccount}
       />
 
       <ConfirmDialog

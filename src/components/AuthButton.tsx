@@ -8,6 +8,7 @@ interface AuthButtonProps {
   variant?: "header" | "sidebar" | "rail";
   align?: "left" | "right";
   onClearAllChats?: () => void;
+  onDeleteAccount?: () => void;
   onLogout?: () => void;
 }
 
@@ -48,6 +49,7 @@ export function AuthButton({
   variant = "header",
   align = "left",
   onClearAllChats,
+  onDeleteAccount,
   onLogout,
 }: AuthButtonProps) {
   const { data: session, status } = useSession();
@@ -116,6 +118,20 @@ export function AuthButton({
                 >
                   <TrashIcon className="h-4 w-4" />
                   <span>Clear all data</span>
+                </button>
+              )}
+
+              {onDeleteAccount && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onDeleteAccount();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-red-400 transition hover:bg-red-500/20 hover:text-red-200"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                  <span>Delete account</span>
                 </button>
               )}
 

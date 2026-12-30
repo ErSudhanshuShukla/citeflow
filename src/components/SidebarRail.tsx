@@ -27,6 +27,7 @@ interface SidebarRailProps {
   onOpenSharedLinks: () => void;
   onOpenDocuments: () => void;
   onRequestClearAll: () => void;
+  onRequestDeleteAccount: () => void;
   onRequestLogout: () => void;
 }
 
@@ -43,6 +44,7 @@ export function SidebarRail({
   onOpenSharedLinks,
   onOpenDocuments,
   onRequestClearAll,
+  onRequestDeleteAccount,
   onRequestLogout,
 }: SidebarRailProps) {
   const [recentsOpen, setRecentsOpen] = useState(false);
@@ -179,6 +181,7 @@ export function SidebarRail({
           <AuthButton
             variant="rail"
             onClearAllChats={onRequestClearAll}
+            onDeleteAccount={onRequestDeleteAccount}
             onLogout={onRequestLogout}
           />
         ) : (

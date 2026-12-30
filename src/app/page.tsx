@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatHeader } from "@/components/ChatHeader";
 import { ChatMessages } from "@/components/ChatMessages";
@@ -47,6 +47,8 @@ export default function HomePage() {
   const [deletingChat, setDeletingChat] = useState(false);
   const [clearAllOpen, setClearAllOpen] = useState(false);
   const [clearingAll, setClearingAll] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -195,6 +197,25 @@ export default function HomePage() {
     }
   }
 
+  async function handleConfirmDeleteAccount() {
+    if (deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      const res = await fetch("/api/user/account", { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Failed to delete account.");
+      }
+      await signOut({ redirectTo: "/" });
+    } catch (err) {
+      setDeletingAccount(false);
+      setDeleteAccountOpen(false);
+      chat.setError(
+        err instanceof Error ? err.message : "Failed to delete account."
+      );
+    }
+  }
+
   function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     chat.sendMessage(chat.input);
@@ -283,6 +304,7 @@ export default function HomePage() {
           setMobileSidebarOpen(false);
         }}
         onRequestClearAll={() => setClearAllOpen(true)}
+        onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
         onRequestLogout={() => setLogoutOpen(true)}
       />
 
@@ -374,6 +396,8 @@ export default function HomePage() {
         deletingChat={deletingChat}
         clearAllOpen={clearAllOpen}
         clearingAll={clearingAll}
+        deleteAccountOpen={deleteAccountOpen}
+        deletingAccount={deletingAccount}
         logoutOpen={logoutOpen}
         loggingOut={loggingOut}
         onCloseSearch={() => setSearchOpen(false)}
@@ -387,6 +411,8 @@ export default function HomePage() {
         onConfirmDeleteChat={handleConfirmDelete}
         onCancelClearAll={() => setClearAllOpen(false)}
         onConfirmClearAll={handleConfirmClearAll}
+        onCancelDeleteAccount={() => setDeleteAccountOpen(false)}
+        onConfirmDeleteAccount={handleConfirmDeleteAccount}
         onCancelLogout={() => setLogoutOpen(false)}
         onStartLogout={() => setLoggingOut(true)}
         onToast={showToast}
