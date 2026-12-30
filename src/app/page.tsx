@@ -1,69 +1,346 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type KeyboardEvent,
+} from "react";
+import { signOut, useSession } from "next-auth/react";
+import { ChatComposer } from "@/components/ChatComposer";
+import { ChatHeader } from "@/components/ChatHeader";
+import { ChatMessages } from "@/components/ChatMessages";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { SearchChatsModal } from "@/components/SearchChatsModal";
+import { ShareChatModal } from "@/components/ShareChatModal";
+import { Sidebar } from "@/components/Sidebar";
+import {
+  EmptyChatScreen,
+  SignedOutScreen,
+} from "@/components/WelcomeScreen";
+import { useChatWorkspace } from "@/hooks/useChatWorkspace";
+import {
+  GREETING_SUBTITLES,
+  getTimeBucket,
+  getTimeGreeting,
+  pickRandomGreetingIndex,
+  pickRandomSubtitle,
+  type TimeBucket,
+} from "@/lib/greetings";
+import type { ChatSummary } from "@/types/chat";
+
+export default function HomePage() {
+  const { data: session, status } = useSession();
+  const chat = useChatWorkspace(session?.user?.id);
+
+  // Layout & modal state
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [pendingDeleteChat, setPendingDeleteChat] =
+    useState<ChatSummary | null>(null);
+  const [deletingChat, setDeletingChat] = useState(false);
+  const [clearAllOpen, setClearAllOpen] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Greeting state (updated after mount so "/" stays statically prerenderable)
+  const [greetingBucket, setGreetingBucket] = useState<TimeBucket>("evening");
+  const [greetingIndex, setGreetingIndex] = useState(0);
+  const [subtitle, setSubtitle] = useState(GREETING_SUBTITLES[0]);
+
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const refreshGreeting = useCallback(() => {
+    setGreetingBucket(getTimeBucket());
+    setGreetingIndex(pickRandomGreetingIndex());
+    setSubtitle(pickRandomSubtitle());
+  }, []);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(refreshGreeting);
+    return () => cancelAnimationFrame(id);
+  }, [refreshGreeting]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chat.messages, chat.loading]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [chat.input]);
+
+  // Global Ctrl+K / Cmd+K shortcut for chat search
+  useEffect(() => {
+    if (!session?.user) return;
+    function onKeyDown(e: globalThis.KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [session?.user]);
+
+  function handleNewChat() {
+    chat.resetChat();
+    setMobileSidebarOpen(false);
+    refreshGreeting();
+    textareaRef.current?.focus();
+  }
+
+  async function handleSelectChat(chatId: string) {
+    const ok = await chat.selectChat(chatId);
+    if (ok) setMobileSidebarOpen(false);
+  }
+
+  async function handleConfirmDelete() {
+    if (!pendingDeleteChat || deletingChat) return;
+    setDeletingChat(true);
+    try {
+      await chat.deleteChat(pendingDeleteChat.id);
+    } catch (err) {
+      chat.setError(
+        err instanceof Error ? err.message : "Failed to delete chat."
+      );
+    } finally {
+      setDeletingChat(false);
+      setPendingDeleteChat(null);
+    }
+  }
+
+  async function handleConfirmClearAll() {
+    if (clearingAll) return;
+    setClearingAll(true);
+    try {
+      await chat.clearAllChats();
+      refreshGreeting();
+    } catch (err) {
+      chat.setError(
+        err instanceof Error ? err.message : "Failed to clear chat history."
+      );
+    } finally {
+      setClearingAll(false);
+      setClearAllOpen(false);
+    }
+  }
+
+  function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    chat.sendMessage(chat.input);
+    textareaRef.current?.focus();
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      chat.sendMessage(chat.input);
+    }
+  }
+
+  const isSignedIn = Boolean(session?.user);
+  const isEmpty = chat.messages.length === 0 && !chat.loading && !chat.error;
+  const canShare =
+    isSignedIn &&
+    Boolean(chat.activeChatId) &&
+    !chat.temporaryMode &&
+    chat.messages.length > 0;
+
+  const composer = (
+    <ChatComposer
+      input={chat.input}
+      model={chat.model}
+      loading={chat.loading}
+      disabled={!isSignedIn}
+      temporaryMode={chat.temporaryMode}
+      textareaRef={textareaRef}
+      onInputChange={chat.setInput}
+      onModelChange={chat.setModel}
+      onSubmit={handleSubmit}
+      onKeyDown={handleKeyDown}
+      onStop={chat.stopStream}
+    />
+  );
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <div className="flex h-dvh w-full overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
+      <Sidebar
+        isSignedIn={isSignedIn}
+        mobileOpen={mobileSidebarOpen}
+        desktopOpen={desktopSidebarOpen}
+        chats={chat.chats}
+        chatsLoading={chat.chatsLoading}
+        activeChatId={chat.activeChatId}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+        onToggleDesktop={() => setDesktopSidebarOpen((prev) => !prev)}
+        onNewChat={handleNewChat}
+        onOpenSearch={() => {
+          setSearchOpen(true);
+          setMobileSidebarOpen(false);
+        }}
+        onSelectChat={handleSelectChat}
+        onRenameChat={chat.renameChat}
+        onRequestDeleteChat={setPendingDeleteChat}
+        onRequestClearAll={() => setClearAllOpen(true)}
+        onRequestLogout={() => setLogoutOpen(true)}
+      />
+
+      <div className="flex h-dvh min-w-0 flex-1 flex-col bg-black md:bg-[#212121]">
+        <ChatHeader
+          isSignedIn={isSignedIn}
+          canShare={canShare}
+          temporaryMode={chat.temporaryMode}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onOpenShare={() => setShareOpen(true)}
+          onToggleTemporary={() => {
+            chat.toggleTemporary();
+            textareaRef.current?.focus();
+          }}
         />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+
+        {status === "loading" ? (
+          <main className="flex flex-1 items-center justify-center text-sm text-[#9b9b9b]">
+            Loading...
+          </main>
+        ) : !isSignedIn ? (
+          <SignedOutScreen />
+        ) : isEmpty ? (
+          <EmptyChatScreen
+            heading={
+              chat.temporaryMode
+                ? "Temporary Chat"
+                : getTimeGreeting(
+                    greetingBucket,
+                    session?.user?.name,
+                    greetingIndex
+                  )
+            }
+            subtitle={
+              chat.temporaryMode
+                ? "This chat won't appear in history or be saved to the database."
+                : subtitle
+            }
+            temporaryMode={chat.temporaryMode}
+            composer={composer}
+            onSelectPrompt={chat.sendMessage}
+          />
+        ) : (
+          <>
+            <main className="scrollbar-thin flex-1 overflow-y-auto px-4 py-4">
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+                <ChatMessages messages={chat.messages} animate />
+
+                {chat.loading &&
+                  chat.messages[chat.messages.length - 1]?.role !==
+                    "assistant" && (
+                    <div className="animate-fade-in flex items-center gap-2 py-1 text-sm text-[#9b9b9b]">
+                      <span className="h-3 w-3 animate-pulse rounded-full bg-white" />
+                      <span>Thinking...</span>
+                    </div>
+                  )}
+
+                {chat.error && (
+                  <div className="animate-message-in rounded-2xl border border-red-500/30 bg-red-950/30 px-4 py-3 text-sm text-red-200">
+                    {chat.error}
+                  </div>
+                )}
+
+                <div ref={bottomRef} className="h-2" />
+              </div>
+            </main>
+
+            <footer className="shrink-0 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:bg-[#212121]">
+              {composer}
+              <p className="mt-2 hidden text-center text-[11px] text-[#8e8e8e] md:block">
+                CiteFlow can make mistakes. Check important info.
+              </p>
+            </footer>
+          </>
+        )}
+      </div>
+
+      {isSignedIn && (
+        <>
+          <SearchChatsModal
+            key={String(searchOpen)}
+            open={searchOpen}
+            chats={chat.chats}
+            onClose={() => setSearchOpen(false)}
+            onSelectChat={handleSelectChat}
+            onNewChat={handleNewChat}
+          />
+          <ShareChatModal
+            key={`${chat.activeChatId}-${shareOpen}`}
+            open={shareOpen}
+            chatId={chat.activeChatId}
+            chatTitle={chat.chats.find((c) => c.id === chat.activeChatId)?.title}
+            onClose={() => setShareOpen(false)}
+          />
+        </>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteChat)}
+        title="Delete chat?"
+        description={
+          <>
+            This will permanently delete{" "}
+            <span className="font-medium text-white">
+              &ldquo;{pendingDeleteChat?.title}&rdquo;
+            </span>
+            . This action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loadingLabel="Deleting..."
+        variant="danger"
+        loading={deletingChat}
+        onCancel={() => setPendingDeleteChat(null)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      <ConfirmDialog
+        open={clearAllOpen}
+        title="Clear all chats?"
+        description="This will permanently delete all of your saved conversations from the database. This action cannot be undone."
+        confirmLabel="Clear all"
+        loadingLabel="Clearing..."
+        variant="danger"
+        loading={clearingAll}
+        onCancel={() => setClearAllOpen(false)}
+        onConfirm={handleConfirmClearAll}
+      />
+
+      <ConfirmDialog
+        open={logoutOpen}
+        title="Log out?"
+        description={
+          <>
+            Are you sure you want to log out of{" "}
+            <span className="font-medium text-white">
+              {session?.user?.email || "CiteFlow"}
+            </span>
+            ?
+          </>
+        }
+        confirmLabel="Log out"
+        loadingLabel="Logging out..."
+        loading={loggingOut}
+        onCancel={() => setLogoutOpen(false)}
+        onConfirm={() => {
+          setLoggingOut(true);
+          signOut({ redirectTo: "/" });
+        }}
+      />
     </div>
   );
 }

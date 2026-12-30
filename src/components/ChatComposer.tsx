@@ -1,0 +1,159 @@
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  type SubmitEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
+import {
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  StopIcon,
+} from "@/components/icons";
+import { FREEAI_MODELS } from "@/types/chat";
+
+const MODEL_DESCRIPTIONS: Record<string, string> = {
+  "auto/chat:free": "Great for everyday tasks",
+  "auto/coding:free": "Optimized for code & debugging",
+  "auto/reasoning:free": "Step-by-step problem solving",
+};
+
+interface ChatComposerProps {
+  input: string;
+  model: string;
+  loading: boolean;
+  disabled: boolean;
+  temporaryMode: boolean;
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
+  onInputChange: (value: string) => void;
+  onModelChange: (modelId: string) => void;
+  onSubmit: (e: SubmitEvent<HTMLFormElement>) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onStop: () => void;
+}
+
+export function ChatComposer({
+  input,
+  model,
+  loading,
+  disabled,
+  temporaryMode,
+  textareaRef,
+  onInputChange,
+  onModelChange,
+  onSubmit,
+  onKeyDown,
+  onStop,
+}: ChatComposerProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const activeModel =
+    FREEAI_MODELS.find((m) => m.id === model) ?? FREEAI_MODELS[0];
+  const shortLabel = activeModel.label.replace(" (Fast)", "");
+
+  // Close model menu when clicking outside
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [menuOpen]);
+
+  return (
+    <form onSubmit={onSubmit} className="mx-auto w-full max-w-3xl">
+      <div className="flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-[#1f1f1f] px-4 py-2.5 shadow-lg shadow-black/30 transition focus-within:border-white/20 md:bg-[#303030]">
+        <textarea
+          ref={textareaRef}
+          rows={1}
+          value={input}
+          onChange={(e) => onInputChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={temporaryMode ? "Temporary message" : "Ask CiteFlow"}
+          disabled={loading || disabled}
+          className="max-h-45 min-h-7 w-full resize-none bg-transparent py-1 text-[15px] leading-6 text-[#ececec] placeholder-[#9b9b9b] focus:outline-hidden disabled:opacity-50"
+        />
+
+        <div className="flex items-center justify-end gap-2">
+          {/* Antigravity-style inline model selector */}
+          <div className="relative" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Select AI model"
+              aria-expanded={menuOpen}
+              className="flex h-8 items-center gap-1 rounded-full border border-white/8 bg-white/6 px-2.5 text-xs font-medium text-[#d4d4d4] transition duration-150 hover:bg-white/12 hover:text-white active:scale-95"
+            >
+              <span>{shortLabel}</span>
+              <ChevronDownIcon
+                className={`h-3.5 w-3.5 text-[#9b9b9b] transition-transform duration-150 ${
+                  menuOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {menuOpen && (
+              <div className="animate-dialog-in absolute bottom-full right-0 z-50 mb-2 w-60 rounded-2xl border border-white/10 bg-[#2f2f2f] p-1.5 shadow-2xl shadow-black/60">
+                {FREEAI_MODELS.map((m) => {
+                  const selected = m.id === model;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        onModelChange(m.id);
+                        setMenuOpen(false);
+                      }}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition hover:bg-white/8"
+                    >
+                      <div>
+                        <p className="text-[13px] font-medium text-[#ececec]">
+                          {m.label}
+                        </p>
+                        <p className="text-[11px] text-[#9b9b9b]">
+                          {MODEL_DESCRIPTIONS[m.id] ?? "FreeAI model"}
+                        </p>
+                      </div>
+                      {selected && (
+                        <CheckIcon className="h-4 w-4 shrink-0 text-[#ececec]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {loading ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label="Stop generating"
+              title="Stop generating"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-95"
+            >
+              <StopIcon className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={disabled || !input.trim()}
+              aria-label="Send message"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#3b82f6] text-white transition hover:bg-[#2563eb] active:scale-95 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#7a7a7a] md:bg-white md:text-[#0d0d0d] md:hover:bg-[#e5e5e5] md:disabled:bg-[#676767] md:disabled:text-[#212121]"
+            >
+              <ArrowUpIcon className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    </form>
+  );
+}
