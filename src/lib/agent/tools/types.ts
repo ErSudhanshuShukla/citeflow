@@ -4,6 +4,7 @@ export interface ToolContext {
   query: string;
   userId: string;
   temporary: boolean;
+  activeChatId?: string | null;
 }
 
 export interface ToolResult {

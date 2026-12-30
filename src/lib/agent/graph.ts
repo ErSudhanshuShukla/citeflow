@@ -32,6 +32,10 @@ const AgentState = Annotation.Root({
   query: Annotation<string>(),
   userId: Annotation<string>(),
   temporary: Annotation<boolean>(),
+  activeChatId: Annotation<string | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
   selectedTools: Annotation<string[]>({
     reducer: (_, next) => next,
     default: () => [],
@@ -70,6 +74,7 @@ export interface AgentRunInput {
   messages: ChatMessage[];
   userId: string;
   temporary: boolean;
+  activeChatId?: string | null;
   onStep?: (step: AgentStep) => void;
 }
 
@@ -98,6 +103,7 @@ export async function runCiteFlowAgent({
   messages,
   userId,
   temporary,
+  activeChatId = null,
   onStep,
 }: AgentRunInput): Promise<AgentRunOutput> {
   const emit = (step: AgentStep) => onStep?.(step);
@@ -166,6 +172,7 @@ export async function runCiteFlowAgent({
         query: state.query,
         userId: state.userId,
         temporary: state.temporary,
+        activeChatId: state.activeChatId,
       };
       const includeOwnerInfo = isOwnerQuery(state.messages);
       const selectedTools = TOOL_REGISTRY.filter((t) => t.shouldRun(ctx)).map(
@@ -192,6 +199,7 @@ export async function runCiteFlowAgent({
         query: state.query,
         userId: state.userId,
         temporary: state.temporary,
+        activeChatId: state.activeChatId,
       };
 
       const toolsToRun = TOOL_REGISTRY.filter((t) =>
@@ -326,6 +334,7 @@ export async function runCiteFlowAgent({
         query: latestQuery,
         userId,
         temporary,
+        activeChatId,
       }),
     {
       name: "citeflow_agent",

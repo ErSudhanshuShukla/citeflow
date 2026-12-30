@@ -132,6 +132,7 @@ export async function POST(req: NextRequest) {
             messages: body.messages,
             userId,
             temporary: body.temporary === true,
+            activeChatId,
             onStep: (step) => send({ type: "step", step }),
           });
 
