@@ -8,6 +8,7 @@ import {
   ChatBubbleIcon,
   ComposeIcon,
   SearchIcon,
+  ShareIcon,
   SidebarIcon,
 } from "@/components/icons";
 import type { ChatSummary } from "@/types/chat";
@@ -22,6 +23,7 @@ interface SidebarRailProps {
   onNewChat: () => void;
   onOpenSearch: () => void;
   onSelectChat: (chatId: string) => void;
+  onOpenSharedLinks: () => void;
   onRequestClearAll: () => void;
   onRequestLogout: () => void;
 }
@@ -36,6 +38,7 @@ export function SidebarRail({
   onNewChat,
   onOpenSearch,
   onSelectChat,
+  onOpenSharedLinks,
   onRequestClearAll,
   onRequestLogout,
 }: SidebarRailProps) {
@@ -144,6 +147,14 @@ export function SidebarRail({
                 </div>
               )}
             </div>
+
+            <RailButton
+              label="Shared links"
+              onClick={onOpenSharedLinks}
+              className="text-[#b4b4b4] hover:bg-white/8 hover:text-white"
+            >
+              <ShareIcon className="size-4.25" />
+            </RailButton>
           </>
         )}
       </div>

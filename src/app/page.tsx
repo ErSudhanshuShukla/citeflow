@@ -14,8 +14,9 @@ import { ChatHeader } from "@/components/ChatHeader";
 import { ChatMessages } from "@/components/ChatMessages";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SearchChatsModal } from "@/components/SearchChatsModal";
-import { ShareChatModal } from "@/components/ShareChatModal";
+import { SharedLinksModal } from "@/components/SharedLinksModal";
 import { Sidebar } from "@/components/Sidebar";
+import { CheckIcon } from "@/components/icons";
 import {
   ConversationSkeleton,
   WorkspaceSkeleton,
@@ -46,7 +47,8 @@ export default function HomePage() {
   );
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [sharedLinksOpen, setSharedLinksOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] =
     useState<ChatSummary | null>(null);
   const [deletingChat, setDeletingChat] = useState(false);
@@ -62,6 +64,25 @@ export default function HomePage() {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  async function handleShareChat(targetId: string) {
+    try {
+      const url = await chat.shareChat(targetId);
+      await navigator.clipboard.writeText(url).catch(() => {});
+      showToast("Link created successfully & copied to clipboard");
+    } catch (err) {
+      chat.setError(
+        err instanceof Error ? err.message : "Failed to create share link."
+      );
+    }
+  }
 
   const refreshGreeting = useCallback(() => {
     setGreetingBucket(getTimeBucket());
@@ -244,7 +265,16 @@ export default function HomePage() {
         }}
         onSelectChat={handleSelectChat}
         onRenameChat={chat.renameChat}
+        onTogglePinChat={chat.togglePinChat}
+        onShareChat={(target) => {
+          setMobileSidebarOpen(false);
+          handleShareChat(target.id);
+        }}
         onRequestDeleteChat={setPendingDeleteChat}
+        onOpenSharedLinks={() => {
+          setSharedLinksOpen(true);
+          setMobileSidebarOpen(false);
+        }}
         onRequestClearAll={() => setClearAllOpen(true)}
         onRequestLogout={() => setLogoutOpen(true)}
       />
@@ -255,7 +285,9 @@ export default function HomePage() {
           canShare={canShare}
           temporaryMode={chat.temporaryMode}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-          onOpenShare={() => setShareOpen(true)}
+          onOpenShare={() => {
+            if (chat.activeChatId) handleShareChat(chat.activeChatId);
+          }}
           onToggleTemporary={() => {
             chat.toggleTemporary();
             textareaRef.current?.focus();
@@ -333,12 +365,18 @@ export default function HomePage() {
             onSelectChat={handleSelectChat}
             onNewChat={handleNewChat}
           />
-          <ShareChatModal
-            key={`${chat.activeChatId}-${shareOpen}`}
-            open={shareOpen}
-            chatId={chat.activeChatId}
-            chatTitle={chat.chats.find((c) => c.id === chat.activeChatId)?.title}
-            onClose={() => setShareOpen(false)}
+          <SharedLinksModal
+            open={sharedLinksOpen}
+            chats={chat.chats}
+            onClose={() => setSharedLinksOpen(false)}
+            onRevokeShare={async (id) => {
+              await chat.revokeShare(id);
+              showToast("Share link revoked");
+            }}
+            onRevokeAll={async () => {
+              await chat.revokeAllShares();
+              showToast("All share links revoked");
+            }}
           />
         </>
       )}
@@ -396,6 +434,17 @@ export default function HomePage() {
           signOut({ redirectTo: "/" });
         }}
       />
+      {/* Subtle floating toast feedback */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-dialog-in fixed top-5 left-1/2 z-60 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/30 bg-[#1f2924] px-4 py-2.5 text-xs font-medium text-emerald-200 shadow-2xl shadow-black/60 sm:text-[13px]"
+        >
+          <CheckIcon className="size-4 text-emerald-400" />
+          <span>{toast}</span>
+        </div>
+      )}
     </div>
   );
 }

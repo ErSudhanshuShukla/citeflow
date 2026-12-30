@@ -6,7 +6,12 @@ import { AuthButton, GoogleIcon } from "@/components/AuthButton";
 import { CiteFlowLogo } from "@/components/CiteFlowLogo";
 import { SidebarChatList } from "@/components/SidebarChatList";
 import { SidebarRail } from "@/components/SidebarRail";
-import { ComposeIcon, SearchIcon, SidebarIcon } from "@/components/icons";
+import {
+  ComposeIcon,
+  SearchIcon,
+  ShareIcon,
+  SidebarIcon,
+} from "@/components/icons";
 import type { ChatSummary } from "@/types/chat";
 
 interface SidebarProps {
@@ -24,7 +29,10 @@ interface SidebarProps {
   onOpenSearch: () => void;
   onSelectChat: (chatId: string) => void;
   onRenameChat: (chatId: string, title: string) => Promise<void>;
+  onTogglePinChat: (chatId: string, isPinned: boolean) => Promise<void>;
+  onShareChat: (chat: ChatSummary) => void;
   onRequestDeleteChat: (chat: ChatSummary) => void;
+  onOpenSharedLinks: () => void;
   onRequestClearAll: () => void;
   onRequestLogout: () => void;
 }
@@ -45,7 +53,10 @@ export const Sidebar = memo(function Sidebar({
   onOpenSearch,
   onSelectChat,
   onRenameChat,
+  onTogglePinChat,
+  onShareChat,
   onRequestDeleteChat,
+  onOpenSharedLinks,
   onRequestClearAll,
   onRequestLogout,
 }: SidebarProps) {
@@ -78,6 +89,7 @@ export const Sidebar = memo(function Sidebar({
           onNewChat={onNewChat}
           onOpenSearch={onOpenSearch}
           onSelectChat={onSelectChat}
+          onOpenSharedLinks={onOpenSharedLinks}
           onRequestClearAll={onRequestClearAll}
           onRequestLogout={onRequestLogout}
         />
@@ -123,16 +135,27 @@ export const Sidebar = memo(function Sidebar({
             </div>
           </div>
 
-          {/* Desktop New chat button */}
-          <div className="hidden px-2.5 md:block">
+          {/* Primary sidebar actions */}
+          <div className="flex flex-col gap-1 px-3 md:px-2.5">
             <button
               type="button"
               onClick={onNewChat}
-              className="flex w-full items-center gap-2.5 rounded-xl bg-white/8 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/12"
+              className="hidden w-full items-center gap-2.5 rounded-xl bg-white/8 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-white/12 md:flex"
             >
               <ComposeIcon className="size-4.5 text-[#ececec]" />
               <span>New chat</span>
             </button>
+
+            {isSignedIn && (
+              <button
+                type="button"
+                onClick={onOpenSharedLinks}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+              >
+                <ShareIcon className="size-4 text-[#b4b4b4]" />
+                <span>Shared links</span>
+              </button>
+            )}
           </div>
 
           {/* Recents list */}
@@ -149,6 +172,8 @@ export const Sidebar = memo(function Sidebar({
               activeChatId={activeChatId}
               onSelectChat={onSelectChat}
               onRenameChat={onRenameChat}
+              onTogglePinChat={onTogglePinChat}
+              onShareChat={onShareChat}
               onRequestDeleteChat={onRequestDeleteChat}
             />
           </div>

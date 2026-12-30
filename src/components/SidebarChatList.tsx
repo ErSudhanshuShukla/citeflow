@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SidebarChatsSkeleton } from "@/components/Skeletons";
 import {
   CheckIcon,
   CloseIcon,
+  MoreHorizontalIcon,
   PencilIcon,
+  PinIcon,
+  ShareIcon,
   TrashIcon,
 } from "@/components/icons";
 import type { ChatSummary } from "@/types/chat";
@@ -17,6 +20,8 @@ interface SidebarChatListProps {
   activeChatId: string | null;
   onSelectChat: (chatId: string) => void;
   onRenameChat: (chatId: string, title: string) => Promise<void>;
+  onTogglePinChat: (chatId: string, isPinned: boolean) => Promise<void>;
+  onShareChat: (chat: ChatSummary) => void;
   onRequestDeleteChat: (chat: ChatSummary) => void;
 }
 
@@ -27,10 +32,25 @@ export function SidebarChatList({
   activeChatId,
   onSelectChat,
   onRenameChat,
+  onTogglePinChat,
+  onShareChat,
   onRequestDeleteChat,
 }: SidebarChatListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
+  const [menuChatId, setMenuChatId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuChatId) return;
+    function handleOutside(event: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuChatId(null);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [menuChatId]);
 
   function cancelEdit() {
     setEditingId(null);
@@ -43,9 +63,7 @@ export function SidebarChatList({
     cancelEdit();
   }
 
-  if (loading && chats.length === 0) {
-    return <SidebarChatsSkeleton />;
-  }
+  if (loading && chats.length === 0) return <SidebarChatsSkeleton />;
 
   if (!isSignedIn) {
     return (
@@ -63,103 +81,187 @@ export function SidebarChatList({
     );
   }
 
-  return (
-    <ul className="flex flex-col gap-0.5">
-      {chats.map((chat) => {
-        const isActive = chat.id === activeChatId;
+  const pinnedChats = chats.filter((c) => c.isPinned);
+  const recentChats = chats.filter((c) => !c.isPinned);
 
-        if (chat.id === editingId) {
+  function renderItems(items: ChatSummary[]) {
+    return (
+      <ul className="flex flex-col gap-0.5">
+        {items.map((chat) => {
+          const isActive = chat.id === activeChatId;
+          const isMenuOpen = chat.id === menuChatId;
+
+          if (chat.id === editingId) {
+            return (
+              <li
+                key={chat.id}
+                className="flex items-center gap-1 rounded-lg bg-white/8 px-2 py-1.5"
+              >
+                <input
+                  type="text"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      saveEdit(chat.id);
+                    } else if (e.key === "Escape") {
+                      cancelEdit();
+                    }
+                  }}
+                  autoFocus
+                  maxLength={100}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-white focus:outline-hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => saveEdit(chat.id)}
+                  aria-label="Save title"
+                  className="rounded p-1 text-emerald-400 hover:bg-white/10"
+                >
+                  <CheckIcon className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  aria-label="Cancel rename"
+                  className="rounded p-1 text-[#9b9b9b] hover:bg-white/10 hover:text-white"
+                >
+                  <CloseIcon className="size-3.5" />
+                </button>
+              </li>
+            );
+          }
+
           return (
             <li
               key={chat.id}
-              className="flex items-center gap-1 rounded-lg bg-white/8 px-2 py-1.5"
-            >
-              <input
-                type="text"
-                value={draftTitle}
-                onChange={(e) => setDraftTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    saveEdit(chat.id);
-                  } else if (e.key === "Escape") {
-                    cancelEdit();
-                  }
-                }}
-                autoFocus
-                maxLength={100}
-                className="min-w-0 flex-1 bg-transparent text-sm text-white focus:outline-hidden"
-              />
-              <button
-                type="button"
-                onClick={() => saveEdit(chat.id)}
-                aria-label="Save title"
-                className="rounded p-1 text-emerald-400 hover:bg-white/10"
-              >
-                <CheckIcon className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={cancelEdit}
-                aria-label="Cancel rename"
-                className="rounded p-1 text-[#9b9b9b] hover:bg-white/10 hover:text-white"
-              >
-                <CloseIcon className="h-3.5 w-3.5" />
-              </button>
-            </li>
-          );
-        }
-
-        return (
-          <li
-            key={chat.id}
-            className={`group flex items-center gap-1 rounded-lg pr-1 transition ${
-              isActive
-                ? "bg-white/10 text-white"
-                : "text-[#c7c7c7] hover:bg-white/6 hover:text-white"
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => onSelectChat(chat.id)}
-              className="min-w-0 flex-1 truncate px-2.5 py-2 text-left text-[13.5px]"
-              title={chat.title}
-            >
-              {chat.title}
-            </button>
-
-            <div
-              className={`flex shrink-0 items-center gap-0.5 transition ${
-                isActive
-                  ? "opacity-100"
-                  : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+              className={`group relative flex items-center gap-1 rounded-lg pr-1.5 transition ${
+                isActive || isMenuOpen
+                  ? "bg-white/10 text-white"
+                  : "text-[#c7c7c7] hover:bg-white/6 hover:text-white"
               }`}
             >
               <button
                 type="button"
-                onClick={() => {
-                  setEditingId(chat.id);
-                  setDraftTitle(chat.title);
-                }}
-                title="Rename chat"
-                aria-label="Rename chat"
-                className="rounded p-1 text-[#9b9b9b] transition hover:bg-white/10 hover:text-white"
+                onClick={() => onSelectChat(chat.id)}
+                className="min-w-0 flex-1 truncate px-2.5 py-2 text-left text-[13.5px]"
+                title={chat.title}
               >
-                <PencilIcon />
+                {chat.title}
               </button>
-              <button
-                type="button"
-                onClick={() => onRequestDeleteChat(chat)}
-                title="Delete chat"
-                aria-label="Delete chat"
-                className="rounded p-1 text-[#9b9b9b] transition hover:bg-red-500/20 hover:text-red-300"
+
+              {/* Two clean icons matching ChatGPT: Pin + 3-dot menu */}
+              <div
+                className={`flex shrink-0 items-center gap-0.5 transition ${
+                  isActive || chat.isPinned || isMenuOpen
+                    ? "opacity-100"
+                    : "opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                }`}
               >
-                <TrashIcon />
-              </button>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+                <button
+                  type="button"
+                  onClick={() => onTogglePinChat(chat.id, !chat.isPinned)}
+                  title={chat.isPinned ? "Unpin chat" : "Pin chat"}
+                  aria-label={chat.isPinned ? "Unpin chat" : "Pin chat"}
+                  className={`flex size-7 items-center justify-center rounded-md transition ${
+                    chat.isPinned
+                      ? "text-sky-400 hover:bg-white/10 hover:text-sky-300"
+                      : "text-[#9b9b9b] hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <PinIcon filled={chat.isPinned} className="size-3.5" />
+                </button>
+
+                <div
+                  className="relative"
+                  ref={isMenuOpen ? menuRef : undefined}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMenuChatId((prev) => (prev === chat.id ? null : chat.id))
+                    }
+                    title="More options"
+                    aria-label="More options"
+                    aria-expanded={isMenuOpen}
+                    className="flex size-7 items-center justify-center rounded-md text-[#9b9b9b] transition hover:bg-white/10 hover:text-white"
+                  >
+                    <MoreHorizontalIcon className="size-4" />
+                  </button>
+
+                  {isMenuOpen && (
+                    <div className="animate-dialog-in absolute right-0 top-full z-50 mt-1 w-40 rounded-xl border border-white/10 bg-[#2f2f2f] p-1 shadow-2xl shadow-black/60">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuChatId(null);
+                          onShareChat(chat);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#ececec] transition hover:bg-white/8"
+                      >
+                        <ShareIcon className="size-3.5 text-[#b4b4b4]" />
+                        <span>Share</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuChatId(null);
+                          setEditingId(chat.id);
+                          setDraftTitle(chat.title);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#ececec] transition hover:bg-white/8"
+                      >
+                        <PencilIcon className="size-3.5 text-[#b4b4b4]" />
+                        <span>Rename</span>
+                      </button>
+
+                      <div className="my-1 h-px bg-white/8" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuChatId(null);
+                          onRequestDeleteChat(chat);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
+                      >
+                        <TrashIcon className="size-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {pinnedChats.length > 0 && (
+        <div>
+          <p className="mb-1.5 px-2.5 text-xs font-medium text-[#8e8e8e]">
+            Pinned
+          </p>
+          {renderItems(pinnedChats)}
+        </div>
+      )}
+
+      {recentChats.length > 0 && (
+        <div>
+          {pinnedChats.length > 0 && (
+            <p className="mb-1.5 px-2.5 text-xs font-medium text-[#8e8e8e]">
+              Recents
+            </p>
+          )}
+          {renderItems(recentChats)}
+        </div>
+      )}
+    </div>
   );
 }

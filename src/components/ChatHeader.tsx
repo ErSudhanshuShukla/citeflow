@@ -42,12 +42,13 @@ export function ChatHeader({
           <button
             type="button"
             onClick={onOpenShare}
-            title="Share chat"
-            aria-label="Share chat"
-            className="flex h-10 items-center justify-center gap-1.5 rounded-full border border-white/8 bg-white/8 px-3 text-xs font-medium text-white transition hover:bg-white/14 active:scale-95 md:h-9 md:border-transparent md:bg-transparent md:px-2.5 md:text-[#d4d4d4] md:hover:bg-white/8 md:hover:text-white"
+            aria-label="Create a public link"
+            className="group relative flex size-10 items-center justify-center rounded-full border border-white/8 bg-white/8 text-white transition hover:bg-white/14 active:scale-95 md:size-9 md:border-transparent md:bg-transparent md:text-[#d4d4d4] md:hover:bg-white/8 md:hover:text-white"
           >
             <ShareIcon />
-            <span className="hidden sm:inline">Share</span>
+            <span className="pointer-events-none absolute right-0 top-full z-50 mt-2 hidden -translate-y-1 whitespace-nowrap rounded-full border border-white/10 bg-[#2f2f2f] px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl transition-all duration-150 ease-out group-hover:translate-y-0 group-hover:opacity-100 md:block">
+              Create a public link
+            </span>
           </button>
         )}
 

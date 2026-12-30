@@ -13,8 +13,8 @@ export async function GET() {
 
     await connectDB();
     const chats = await Chat.find({ userId: session.user.id })
-      .select("_id title model updatedAt")
-      .sort({ updatedAt: -1 })
+      .select("_id title model updatedAt isPinned isShared shareId")
+      .sort({ isPinned: -1, updatedAt: -1 })
       .limit(50)
       .lean();
 
@@ -24,6 +24,9 @@ export async function GET() {
         title: chat.title,
         model: chat.model,
         updatedAt: chat.updatedAt.toISOString(),
+        isPinned: Boolean(chat.isPinned),
+        isShared: Boolean(chat.isShared),
+        shareId: chat.isShared ? (chat.shareId ?? null) : null,
       })),
     });
   } catch (err) {
@@ -57,6 +60,9 @@ export async function POST(req: NextRequest) {
           title: chat.title,
           model: chat.model,
           updatedAt: chat.updatedAt.toISOString(),
+          isPinned: false,
+          isShared: false,
+          shareId: null,
         },
       },
       { status: 201 }

@@ -41,6 +41,10 @@ const chatSchema = new Schema(
       default: [],
     },
     // Public read-only sharing uses an unguessable token instead of exposing _id
+    isPinned: {
+      type: Boolean,
+      default: false,
+    },
     isShared: {
       type: Boolean,
       default: false,
@@ -54,15 +58,16 @@ const chatSchema = new Schema(
   { timestamps: true }
 );
 
-// Compound index speeds up the sidebar query: find user's chats sorted newest first
-chatSchema.index({ userId: 1, updatedAt: -1 });
+// Compound index speeds up the sidebar query: pinned first, then newest updated
+chatSchema.index({ userId: 1, isPinned: -1, updatedAt: -1 });
 
 export type IChat = InferSchemaType<typeof chatSchema>;
 
 // Recompile cached model if schema changed during Next.js dev hot reload
 if (
   mongoose.models.Chat &&
-  (!mongoose.models.Chat.schema.path("isShared") ||
+  (!mongoose.models.Chat.schema.path("isPinned") ||
+    !mongoose.models.Chat.schema.path("isShared") ||
     !mongoose.models.Chat.schema.path("shareId"))
 ) {
   mongoose.deleteModel("Chat");

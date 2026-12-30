@@ -124,6 +124,84 @@ export function useChatWorkspace(userId?: string) {
     }
   }
 
+  async function togglePinChat(chatId: string, isPinned: boolean) {
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPinned }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || "Failed to update pin state.");
+      }
+      const data = (await res.json()) as { chat: ChatSummary };
+      setChats((prev) => {
+        const updated = prev.map((c) => (c.id === chatId ? data.chat : c));
+        // Keep pinned chats at the top, each group sorted newest first
+        return [...updated].sort((a, b) => {
+          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+          return (
+            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+          );
+        });
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to update pin state."
+      );
+    }
+  }
+
+  async function shareChat(chatId: string): Promise<string> {
+    const res = await fetch(`/api/chats/${chatId}/share`, { method: "POST" });
+    const data = (await res.json().catch(() => ({}))) as {
+      shareId?: string;
+      shareUrl?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.shareUrl || !data.shareId) {
+      throw new Error(data.error || "Failed to create share link.");
+    }
+
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === chatId
+          ? { ...c, isShared: true, shareId: data.shareId }
+          : c
+      )
+    );
+
+    return `${window.location.origin}${data.shareUrl}`;
+  }
+
+  async function revokeShare(chatId: string) {
+    const res = await fetch(`/api/chats/${chatId}/share`, { method: "DELETE" });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || "Failed to revoke shared link.");
+    }
+    setChats((prev) =>
+      prev.map((c) =>
+        c.id === chatId ? { ...c, isShared: false, shareId: null } : c
+      )
+    );
+  }
+
+  async function revokeAllShares() {
+    const sharedIds = chats
+      .filter((c) => c.isShared && c.shareId)
+      .map((c) => c.id);
+    await Promise.all(
+      sharedIds.map((id) =>
+        fetch(`/api/chats/${id}/share`, { method: "DELETE" })
+      )
+    );
+    setChats((prev) =>
+      prev.map((c) => ({ ...c, isShared: false, shareId: null }))
+    );
+  }
+
   async function deleteChat(chatId: string) {
     const res = await fetch(`/api/chats/${chatId}`, { method: "DELETE" });
     if (!res.ok) {
@@ -239,11 +317,16 @@ export function useChatWorkspace(userId?: string) {
     chatsLoading: chatsLoading || (Boolean(userId) && !chatsLoaded),
     loadingChat,
     activeChatId,
+    fetchChats,
     stopStream,
     resetChat,
     toggleTemporary,
     selectChat,
     renameChat,
+    togglePinChat,
+    shareChat,
+    revokeShare,
+    revokeAllShares,
     deleteChat,
     clearAllChats,
     sendMessage,

@@ -27,13 +27,20 @@ export const createChatSchema = z.object({
   model: z.enum(ALLOWED_MODEL_IDS).optional(),
 });
 
-export const renameChatSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(1, "Chat title cannot be empty.")
-    .max(100, "Chat title is too long."),
-});
+export const updateChatSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(1, "Chat title cannot be empty.")
+      .max(100, "Chat title is too long.")
+      .optional(),
+    isPinned: z.boolean().optional(),
+  })
+  .refine(
+    (data) => data.title !== undefined || data.isPinned !== undefined,
+    "Provide a title or isPinned value to update."
+  );
 
 export const userPreferencesSchema = z.object({
   desktopSidebarOpen: z.boolean(),

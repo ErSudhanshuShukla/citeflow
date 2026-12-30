@@ -13,6 +13,9 @@ export interface ChatSummary {
   title: string;
   model: string;
   updatedAt: string;
+  isPinned: boolean;
+  isShared: boolean;
+  shareId?: string | null;
 }
 
 // Full conversation payload returned when opening a saved chat
