@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { auth } from "@/auth";
 import { runCiteFlowAgent } from "@/lib/agent/graph";
+import { sanitizeOutputText } from "@/lib/agent/guardrails";
 import {
   createTextStream,
   resolveOrCreateChat,
@@ -104,7 +105,6 @@ export async function POST(req: NextRequest) {
 
     const model = body.model || env.FREEAI_MODEL;
     const latestMessage = body.messages[body.messages.length - 1];
-    const contextMessages = applySlidingWindow(body.messages);
 
     const activeChatId =
       body.temporary === true
@@ -126,13 +126,28 @@ export async function POST(req: NextRequest) {
         try {
           if (activeChatId) send({ type: "meta", chatId: activeChatId });
 
-          // 1. Run LangGraph agent (router -> tools -> Corrective RAG retry -> prompt)
+          // 1. Run LangGraph agent (input_guard -> router -> tools -> Corrective RAG -> prompt)
           const agent = await runCiteFlowAgent({
             messages: body.messages,
             userId,
             temporary: body.temporary === true,
             onStep: (step) => send({ type: "step", step }),
           });
+
+          // If input guardrail blocked the request, return refusal without calling the LLM
+          if (agent.blockedMessage) {
+            send({ type: "token", text: agent.blockedMessage });
+            if (activeChatId) {
+              await saveAssistantReply(
+                activeChatId,
+                userId,
+                agent.blockedMessage
+              );
+            }
+            return;
+          }
+
+          const contextMessages = applySlidingWindow(agent.sanitizedMessages);
 
           // 2. Stream LLM response using existing fallback logic
           send({
@@ -165,8 +180,9 @@ export async function POST(req: NextRequest) {
 
           if (!isSSE || !upstream.body) {
             const data = await upstream.json();
-            const reply: string =
-              data?.choices?.[0]?.message?.content ?? "No reply received.";
+            const reply: string = sanitizeOutputText(
+              data?.choices?.[0]?.message?.content ?? "No reply received."
+            );
             send({ type: "token", text: reply });
             if (activeChatId) {
               await saveAssistantReply(activeChatId, userId, reply);
@@ -187,7 +203,9 @@ export async function POST(req: NextRequest) {
             while (true) {
               const { value, done } = await reader.read();
               if (done) break;
-              const text = decoder.decode(value, { stream: true });
+              const text = sanitizeOutputText(
+                decoder.decode(value, { stream: true })
+              );
               if (text) send({ type: "token", text });
             }
           }

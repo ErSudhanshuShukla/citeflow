@@ -1,5 +1,6 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { traceable } from "langsmith/traceable";
+import { runInputGuard } from "@/lib/agent/guardrails";
 import {
   TOOL_REGISTRY,
   isExplicitKnowledgeQuery,
@@ -47,6 +48,14 @@ const AgentState = Annotation.Root({
     reducer: (_, next) => next,
     default: () => DEFAULT_SYSTEM_PROMPT,
   }),
+  blocked: Annotation<boolean>({
+    reducer: (_, next) => next,
+    default: () => false,
+  }),
+  blockedMessage: Annotation<string | null>({
+    reducer: (_, next) => next,
+    default: () => null,
+  }),
 });
 
 export interface AgentRunInput {
@@ -58,8 +67,10 @@ export interface AgentRunInput {
 
 export interface AgentRunOutput {
   systemPrompt: string;
+  sanitizedMessages: ChatMessage[];
   ragChunks: RetrievedChunk[];
   usedTools: string[];
+  blockedMessage?: string;
 }
 
 // Broadens a weak query for a second RAG pass (Corrective RAG without extra LLM calls)
@@ -84,7 +95,58 @@ export async function runCiteFlowAgent({
   const emit = (step: AgentStep) => onStep?.(step);
   const latestQuery = messages[messages.length - 1]?.content ?? "";
 
+  const tracedInputGuard = traceable(
+    async (query: string) => runInputGuard(query),
+    { name: "guard:input", run_type: "chain" }
+  );
+
   const graph = new StateGraph(AgentState)
+    .addNode("input_guard", async (state) => {
+      emit({ id: "guard", label: "Checking safety", status: "running" });
+      const check = await tracedInputGuard(state.query);
+
+      if (!check.allowed) {
+        emit({
+          id: "guard",
+          label: "Blocked unsafe request",
+          detail: check.blockReason,
+          status: "error",
+        });
+        return {
+          blocked: true,
+          blockedMessage:
+            check.refusalMessage ?? "I can't fulfill that request.",
+        };
+      }
+
+      const redactionNote =
+        check.redactions.length > 0
+          ? `Redacted ${check.redactions.join(", ")}`
+          : "Safe";
+
+      emit({
+        id: "guard",
+        label: "Checked safety",
+        detail: redactionNote,
+        status: "done",
+      });
+
+      if (check.sanitizedQuery !== state.query) {
+        const updatedMessages = state.messages.map((msg, idx) =>
+          idx === state.messages.length - 1
+            ? { ...msg, content: check.sanitizedQuery }
+            : msg
+        );
+        return {
+          query: check.sanitizedQuery,
+          messages: updatedMessages,
+          blocked: false,
+          blockedMessage: null,
+        };
+      }
+
+      return { blocked: false, blockedMessage: null };
+    })
     .addNode("router", async (state) => {
       emit({
         id: "route",
@@ -237,7 +299,12 @@ export async function runCiteFlowAgent({
 
       return { systemPrompt: blocks.join("\n\n") };
     })
-    .addEdge(START, "router")
+    .addEdge(START, "input_guard")
+    .addConditionalEdges("input_guard", (state) =>
+      state.blocked ? "blocked" : "safe",
+      { blocked: END, safe: "router" }
+    )
+    .addEdge("router", "execute_tools")
     .addEdge("router", "execute_tools")
     .addEdge("execute_tools", "grade_knowledge")
     .addEdge("grade_knowledge", "prepare_prompt")
@@ -266,7 +333,9 @@ export async function runCiteFlowAgent({
 
   return {
     systemPrompt: finalState.systemPrompt,
+    sanitizedMessages: finalState.messages,
     ragChunks: finalState.ragChunks,
     usedTools: finalState.toolResults.map((r) => r.name),
+    blockedMessage: finalState.blockedMessage ?? undefined,
   };
 }
