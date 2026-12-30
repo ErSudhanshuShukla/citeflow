@@ -15,9 +15,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CiteFlow — AI Chat & Document Assistant",
+  title: "CiteFlow",
   description:
     "Full-stack Next.js + TypeScript Applied AI workspace for fast chat, coding, and citation-backed document Q&A.",
+  appleWebApp: {
+    capable: true,
+    title: "CiteFlow",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
