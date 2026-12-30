@@ -14,6 +14,21 @@ export const BURST_MAX_REQUESTS = 8;
 export const DAILY_MESSAGE_LIMIT = 25;
 export const MAX_DOCUMENTS_PER_USER = 5;
 
+const DEFAULT_ADMIN_EMAIL = "er.sudhanshushukla@gmail.com";
+
+// Exempts owner/admin email(s) from burst limits, daily quotas, and doc caps.
+// Override with comma-separated ADMIN_EMAIL env var in production if needed.
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  const configured = process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL;
+  const allowed = configured
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(normalized);
+}
+
 export class RateLimitError extends AppError {
   constructor(
     public readonly retryAfterSeconds: number,

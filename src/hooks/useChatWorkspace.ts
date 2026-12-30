@@ -58,15 +58,25 @@ export function useChatWorkspace(userId?: string) {
       });
     fetch("/api/usage")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { remaining?: number; limit?: number } | null) => {
-        if (
-          !cancelled &&
-          typeof data?.remaining === "number" &&
-          typeof data?.limit === "number"
-        ) {
-          setDailyUsage({ remaining: data.remaining, limit: data.limit });
+      .then(
+        (
+          data: {
+            unlimited?: boolean;
+            remaining?: number;
+            limit?: number;
+          } | null
+        ) => {
+          if (cancelled || !data) return;
+          if (data.unlimited) {
+            setDailyUsage(null);
+          } else if (
+            typeof data.remaining === "number" &&
+            typeof data.limit === "number"
+          ) {
+            setDailyUsage({ remaining: data.remaining, limit: data.limit });
+          }
         }
-      })
+      )
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -282,13 +292,17 @@ export function useChatWorkspace(userId?: string) {
         setActiveChatId(returnedChatId);
       }
 
-      const remainingHeader = res.headers.get("X-Daily-Remaining");
-      const limitHeader = res.headers.get("X-Daily-Limit");
-      if (remainingHeader !== null && limitHeader !== null) {
-        setDailyUsage({
-          remaining: Number(remainingHeader),
-          limit: Number(limitHeader),
-        });
+      if (res.headers.get("X-Daily-Unlimited") === "true") {
+        setDailyUsage(null);
+      } else {
+        const remainingHeader = res.headers.get("X-Daily-Remaining");
+        const limitHeader = res.headers.get("X-Daily-Limit");
+        if (remainingHeader !== null && limitHeader !== null) {
+          setDailyUsage({
+            remaining: Number(remainingHeader),
+            limit: Number(limitHeader),
+          });
+        }
       }
 
       if (!res.body) throw new Error("No response stream received.");

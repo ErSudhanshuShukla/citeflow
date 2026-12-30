@@ -7,7 +7,7 @@ import {
 } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
-import { MAX_DOCUMENTS_PER_USER } from "@/lib/rateLimit";
+import { MAX_DOCUMENTS_PER_USER, isAdminEmail } from "@/lib/rateLimit";
 import { createDocumentSchema, parseOrThrow } from "@/lib/validators";
 import KnowledgeDoc from "@/models/Document";
 
@@ -49,13 +49,15 @@ export async function POST(req: NextRequest) {
     const chunks = chunkText(content);
 
     await connectDB();
-    const existingCount = await KnowledgeDoc.countDocuments({
-      userId: session.user.id,
-    });
-    if (existingCount >= MAX_DOCUMENTS_PER_USER) {
-      throw new BadRequestError(
-        `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to add another.`
-      );
+    if (!isAdminEmail(session.user.email)) {
+      const existingCount = await KnowledgeDoc.countDocuments({
+        userId: session.user.id,
+      });
+      if (existingCount >= MAX_DOCUMENTS_PER_USER) {
+        throw new BadRequestError(
+          `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to add another.`
+        );
+      }
     }
 
     const doc = await KnowledgeDoc.create({
