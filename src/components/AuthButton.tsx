@@ -65,8 +65,8 @@ export function AuthButton({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [menuOpen]);
 
-  if (status === "loading") {
-    return <div className="h-9 w-9 animate-pulse rounded-full bg-white/10" />;
+  if (status === "loading" || session === undefined) {
+    return <div className="size-9 animate-pulse rounded-full bg-white/10" />;
   }
 
   if (session?.user) {

@@ -35,6 +35,13 @@ export async function connectDB(): Promise<typeof mongoose> {
     });
   }
 
-  cached.conn = await cached.promise;
+  try {
+    cached.conn = await cached.promise;
+  } catch (err) {
+    // Reset rejected promise so subsequent requests can retry reconnecting
+    cached.promise = null;
+    throw err;
+  }
+
   return cached.conn;
 }

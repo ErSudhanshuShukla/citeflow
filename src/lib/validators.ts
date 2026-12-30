@@ -35,6 +35,10 @@ export const renameChatSchema = z.object({
     .max(100, "Chat title is too long."),
 });
 
+export const userPreferencesSchema = z.object({
+  desktopSidebarOpen: z.boolean(),
+});
+
 export function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) {

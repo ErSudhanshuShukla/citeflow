@@ -15,6 +15,7 @@ import type { ChatSummary } from "@/types/chat";
 interface SidebarRailProps {
   visible: boolean;
   isSignedIn: boolean;
+  authLoading: boolean;
   chats: ChatSummary[];
   activeChatId: string | null;
   onExpand: () => void;
@@ -28,6 +29,7 @@ interface SidebarRailProps {
 export function SidebarRail({
   visible,
   isSignedIn,
+  authLoading,
   chats,
   activeChatId,
   onExpand,
@@ -147,7 +149,9 @@ export function SidebarRail({
       </div>
 
       <div className="flex w-14 flex-col items-center">
-        {isSignedIn ? (
+        {authLoading ? (
+          <div className="size-8 animate-pulse rounded-full bg-white/10" />
+        ) : isSignedIn ? (
           <AuthButton
             variant="rail"
             onClearAllChats={onRequestClearAll}

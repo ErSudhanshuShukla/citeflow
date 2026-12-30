@@ -41,7 +41,10 @@ export default function HomePage() {
 
   // Layout & modal state
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState<boolean | null>(
+    null
+  );
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [pendingDeleteChat, setPendingDeleteChat] =
@@ -70,6 +73,35 @@ export default function HomePage() {
     const id = requestAnimationFrame(refreshGreeting);
     return () => cancelAnimationFrame(id);
   }, [refreshGreeting]);
+
+  // Load saved UI preferences from MongoDB before revealing the sidebar layout
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+    let cancelled = false;
+    fetch("/api/user/preferences")
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (data: { preferences?: { desktopSidebarOpen?: boolean } } | null) => {
+          if (
+            !cancelled &&
+            typeof data?.preferences?.desktopSidebarOpen === "boolean"
+          ) {
+            setDesktopSidebarOpen(data.preferences.desktopSidebarOpen);
+          }
+        }
+      )
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setDesktopSidebarOpen((prev) => prev ?? true);
+          setPrefsLoaded(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
 
   // Avoid smooth-scroll fighting itself on rapid streamed token updates
   useEffect(() => {
@@ -154,7 +186,9 @@ export default function HomePage() {
     }
   }
 
+  const isAuthPending = status === "loading" || session === undefined;
   const isSignedIn = Boolean(session?.user);
+  const isWorkspacePending = isAuthPending || (isSignedIn && !prefsLoaded);
   const isEmpty = chat.messages.length === 0 && !chat.loading && !chat.error;
   const canShare =
     isSignedIn &&
@@ -182,14 +216,27 @@ export default function HomePage() {
     <div className="flex h-dvh w-full overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
       <Sidebar
         isSignedIn={isSignedIn}
-        authLoading={status === "loading"}
+        authLoading={isWorkspacePending}
         mobileOpen={mobileSidebarOpen}
-        desktopOpen={desktopSidebarOpen}
+        desktopOpen={desktopSidebarOpen ?? true}
+        ready={!isWorkspacePending && (!isSignedIn || desktopSidebarOpen !== null)}
         chats={chat.chats}
-        chatsLoading={status === "loading" || chat.chatsLoading}
+        chatsLoading={isWorkspacePending || chat.chatsLoading}
         activeChatId={chat.activeChatId}
         onCloseMobile={() => setMobileSidebarOpen(false)}
-        onToggleDesktop={() => setDesktopSidebarOpen((prev) => !prev)}
+        onToggleDesktop={() => {
+          setDesktopSidebarOpen((prev) => {
+            const next = !(prev ?? true);
+            if (isSignedIn) {
+              fetch("/api/user/preferences", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ desktopSidebarOpen: next }),
+              }).catch(() => {});
+            }
+            return next;
+          });
+        }}
         onNewChat={handleNewChat}
         onOpenSearch={() => {
           setSearchOpen(true);
@@ -215,7 +262,7 @@ export default function HomePage() {
           }}
         />
 
-        {status === "loading" ? (
+        {isWorkspacePending ? (
           <WorkspaceSkeleton />
         ) : !isSignedIn ? (
           <SignedOutScreen />

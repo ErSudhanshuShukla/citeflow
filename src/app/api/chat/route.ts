@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = session.user.id;
-    assertRateLimit(userId);
+    await assertRateLimit(userId);
 
     const env = getServerEnv();
     const rawBody = await req.json().catch(() => null);

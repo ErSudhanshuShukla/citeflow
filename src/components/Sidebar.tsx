@@ -14,6 +14,7 @@ interface SidebarProps {
   authLoading: boolean;
   mobileOpen: boolean;
   desktopOpen: boolean;
+  ready: boolean;
   chats: ChatSummary[];
   chatsLoading: boolean;
   activeChatId: string | null;
@@ -34,6 +35,7 @@ export const Sidebar = memo(function Sidebar({
   authLoading,
   mobileOpen,
   desktopOpen,
+  ready,
   chats,
   chatsLoading,
   activeChatId,
@@ -61,12 +63,15 @@ export const Sidebar = memo(function Sidebar({
 
       <aside
         className={`sidebar-ease fixed inset-y-0 left-0 z-40 flex w-[82vw] max-w-75 shrink-0 flex-col border-r border-white/6 bg-[#171717] transition-[transform,width] duration-250 md:relative md:inset-auto md:max-w-none md:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
-        } ${desktopOpen ? "md:w-65" : "md:w-14"}`}
+          ready ? "md:flex" : "md:hidden"
+        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"} ${
+          desktopOpen ? "md:w-65" : "md:w-14"
+        }`}
       >
         <SidebarRail
           visible={!desktopOpen}
           isSignedIn={isSignedIn}
+          authLoading={authLoading}
           chats={chats}
           activeChatId={activeChatId}
           onExpand={onToggleDesktop}

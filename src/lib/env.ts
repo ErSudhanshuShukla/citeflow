@@ -9,6 +9,8 @@ const envSchema = z.object({
     .default("https://www.freeai.com/api/v1"),
   FREEAI_MODEL: z.string().min(1).default("auto/chat:free"),
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  UPSTASH_REDIS_REST_URL: z.string().url().optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
 });
 
 type ServerEnv = z.infer<typeof envSchema>;
@@ -25,6 +27,8 @@ export function getServerEnv(): ServerEnv {
     FREEAI_BASE_URL: process.env.FREEAI_BASE_URL || undefined,
     FREEAI_MODEL: process.env.FREEAI_MODEL || undefined,
     MONGODB_URI: process.env.MONGODB_URI,
+    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL || undefined,
+    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN || undefined,
   });
 
   if (!parsed.success) {

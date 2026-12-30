@@ -59,7 +59,15 @@ chatSchema.index({ userId: 1, updatedAt: -1 });
 
 export type IChat = InferSchemaType<typeof chatSchema>;
 
-// Reuse compiled model across Next.js dev hot-reloads to avoid OverwriteModelError
+// Recompile cached model if schema changed during Next.js dev hot reload
+if (
+  mongoose.models.Chat &&
+  (!mongoose.models.Chat.schema.path("isShared") ||
+    !mongoose.models.Chat.schema.path("shareId"))
+) {
+  mongoose.deleteModel("Chat");
+}
+
 const Chat: Model<IChat> =
   mongoose.models.Chat || mongoose.model<IChat>("Chat", chatSchema);
 
