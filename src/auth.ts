@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { connectDB } from "@/lib/mongodb";
+import { logger } from "@/lib/logger";
 import User from "@/models/User";
 
 // Auth.js v5 automatically reads AUTH_SECRET, AUTH_GOOGLE_ID, and AUTH_GOOGLE_SECRET from .env.local
@@ -35,7 +36,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         return true;
       } catch (error) {
-        console.error("Error saving user to MongoDB:", error);
+        logger.error("Error saving user to MongoDB", { error });
         return false;
       }
     },
@@ -64,7 +65,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             }
           }
         } catch (error) {
-          console.error("Error fetching user ID in JWT callback:", error);
+          logger.error("Error fetching user ID in JWT callback", { error });
         }
       }
       return token;

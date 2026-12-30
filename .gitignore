@@ -38,6 +38,7 @@ yarn-error.log*
 
 # local notes
 CONTEXT.md
+logs/
 
 # typescript
 *.tsbuildinfo

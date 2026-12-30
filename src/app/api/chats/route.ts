@@ -1,66 +1,48 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { UnauthorizedError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
 
-// GET /api/chats — List the signed-in user's chats for the sidebar.
-// Explicitly excludes `messages` so sidebar loads stay small and fast.
+// GET /api/chats — Lightweight sidebar list (omits full messages payload)
 export async function GET() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    await connectDB();
+    const session = await auth();
+    if (!session?.user?.id) throw new UnauthorizedError();
 
+    await connectDB();
     const chats = await Chat.find({ userId: session.user.id })
       .select("_id title model updatedAt")
       .sort({ updatedAt: -1 })
       .limit(50)
       .lean();
 
-    const formatted = chats.map((chat) => ({
-      id: chat._id.toString(),
-      title: chat.title,
-      model: chat.model,
-      updatedAt: chat.updatedAt.toISOString(),
-    }));
-
-    return NextResponse.json({ chats: formatted });
+    return NextResponse.json({
+      chats: chats.map((chat) => ({
+        id: chat._id.toString(),
+        title: chat.title,
+        model: chat.model,
+        updatedAt: chat.updatedAt.toISOString(),
+      })),
+    });
   } catch (err) {
-    console.error("Failed to fetch chats:", err);
-    return NextResponse.json(
-      { error: "Failed to load chat history." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "GET /api/chats" });
   }
 }
 
-// POST /api/chats — Create a new empty chat belonging to the signed-in user.
+// POST /api/chats — Create a new empty chat for the signed-in user
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    const body = (await req.json().catch(() => ({}))) as {
-      title?: string;
-      model?: string;
-    };
+    const session = await auth();
+    if (!session?.user?.id) throw new UnauthorizedError();
 
-    const title =
-      typeof body.title === "string" && body.title.trim()
-        ? body.title.trim().slice(0, 100)
-        : "New chat";
-    const model =
-      typeof body.model === "string" && body.model.trim()
-        ? body.model.trim()
-        : process.env.FREEAI_MODEL || "auto/chat:free";
+    const rawBody = await req.json().catch(() => ({}));
+    const body = parseOrThrow(createChatSchema, rawBody);
+    const title = body.title ?? "New chat";
+    const model = body.model ?? process.env.FREEAI_MODEL ?? "auto/chat:free";
 
     await connectDB();
-
     const chat = await Chat.create({
       userId: session.user.id,
       title,
@@ -80,33 +62,21 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
-    console.error("Failed to create chat:", err);
-    return NextResponse.json(
-      { error: "Failed to create chat." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "POST /api/chats" });
   }
 }
 
-// DELETE /api/chats — Permanently delete ALL chats belonging to the signed-in user.
+// DELETE /api/chats — Permanently delete all chats owned by the signed-in user
 export async function DELETE() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
   try {
-    await connectDB();
+    const session = await auth();
+    if (!session?.user?.id) throw new UnauthorizedError();
 
-    // Always scoped by userId so users can only clear their own history
+    await connectDB();
     const result = await Chat.deleteMany({ userId: session.user.id });
 
     return NextResponse.json({ deletedCount: result.deletedCount });
   } catch (err) {
-    console.error("Failed to clear chats:", err);
-    return NextResponse.json(
-      { error: "Failed to clear chat history." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "DELETE /api/chats" });
   }
 }

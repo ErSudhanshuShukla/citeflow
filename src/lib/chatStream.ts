@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
+import { logger } from "@/lib/logger";
 import Chat from "@/models/Chat";
 import type { ChatMessage } from "@/types/chat";
 
@@ -60,7 +61,7 @@ export async function resolveOrCreateChat({
     return created._id.toString();
   } catch (err) {
     // Log DB issues without blocking the live AI response
-    console.error("Chat persistence error:", err);
+    logger.error("Chat persistence error", { error: err, userId, chatId });
     return null;
   }
 }
@@ -80,7 +81,7 @@ export async function saveAssistantReply(
       { $push: { messages: { role: "assistant", content: trimmed } } }
     );
   } catch (err) {
-    console.error("Failed to save assistant reply:", err);
+    logger.error("Failed to save assistant reply", { error: err, userId, chatId });
   }
 }
 

@@ -1,93 +1,128 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { auth } from "@/auth";
 import {
   createTextStream,
   resolveOrCreateChat,
   saveAssistantReply,
 } from "@/lib/chatStream";
+import { getServerEnv } from "@/lib/env";
+import {
+  ExternalServiceError,
+  UnauthorizedError,
+  handleApiError,
+} from "@/lib/errors";
+import { logger } from "@/lib/logger";
 import { OWNER_SYSTEM_INFO, isOwnerQuery } from "@/lib/owner";
-import type { ChatMessage } from "@/types/chat";
+import { assertRateLimit } from "@/lib/rateLimit";
+import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
+import { FREEAI_MODELS } from "@/types/chat";
 
 const DEFAULT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+// Try the requested model first, then fall back to the other free models on transient failures
+async function fetchUpstreamWithFallback({
+  baseUrl,
+  apiKey,
+  preferredModel,
+  messages,
+  signal,
+}: {
+  baseUrl: string;
+  apiKey: string;
+  preferredModel: string;
+  messages: { role: string; content: string }[];
+  signal: AbortSignal;
+}) {
+  const candidates = [
+    preferredModel,
+    ...FREEAI_MODELS.map((m) => m.id).filter((id) => id !== preferredModel),
+  ];
+
+  let lastStatus = 502;
+  let lastErrorText = "Upstream AI service unavailable.";
+
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({ model, stream: true, messages }),
+      signal,
+    });
+
+    if (response.ok) {
+      if (i > 0) {
+        logger.info("Fell back to alternate FreeAI model", {
+          preferredModel,
+          usedModel: model,
+        });
+      }
+      return { response, usedModel: model };
+    }
+
+    lastStatus = response.status;
+    lastErrorText = await response.text();
+
+    if (!RETRYABLE_STATUSES.has(response.status)) break;
+
+    logger.warn("FreeAI model busy, trying fallback", {
+      model,
+      status: response.status,
+    });
+  }
+
+  throw new ExternalServiceError(
+    `FreeAI API error (${lastStatus}): ${lastErrorText}`,
+    lastStatus
+  );
+}
 
 // Server-only chat endpoint (keeps FREEAI_API_KEY and system prompt off the client)
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Please sign in with Google to use CiteFlow." },
-        { status: 401 }
-      );
+      throw new UnauthorizedError("Please sign in with Google to use CiteFlow.");
     }
 
-    const apiKey = process.env.FREEAI_API_KEY;
-    const baseUrl =
-      process.env.FREEAI_BASE_URL || "https://www.freeai.com/api/v1";
+    const userId = session.user.id;
+    assertRateLimit(userId);
 
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: "FREEAI_API_KEY is missing in .env.local" },
-        { status: 500 }
-      );
-    }
+    const env = getServerEnv();
+    const rawBody = await req.json().catch(() => null);
+    const body = parseOrThrow(chatRequestSchema, rawBody);
 
-    const body = (await req.json()) as {
-      messages?: ChatMessage[];
-      model?: string;
-      chatId?: string | null;
-      temporary?: boolean;
-    };
-
-    const { messages } = body;
-    if (!Array.isArray(messages) || messages.length === 0) {
-      return NextResponse.json(
-        { error: "Messages array is required" },
-        { status: 400 }
-      );
-    }
-
-    const model = body.model || process.env.FREEAI_MODEL || "auto/chat:free";
-    const systemContent = isOwnerQuery(messages)
+    const model = body.model || env.FREEAI_MODEL;
+    const systemContent = isOwnerQuery(body.messages)
       ? `${DEFAULT_SYSTEM_PROMPT}\n\n${OWNER_SYSTEM_INFO}`
       : DEFAULT_SYSTEM_PROMPT;
 
-    // Temporary chats skip all database writes
     const activeChatId =
       body.temporary === true
         ? null
         : await resolveOrCreateChat({
             chatId: body.chatId,
-            userId: session.user.id,
+            userId,
             model,
-            latestMessage: messages[messages.length - 1],
+            latestMessage: body.messages[body.messages.length - 1],
           });
 
-    const upstream = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        stream: true,
-        messages: [{ role: "system", content: systemContent }, ...messages],
-      }),
+    const { response: upstream, usedModel } = await fetchUpstreamWithFallback({
+      baseUrl: env.FREEAI_BASE_URL,
+      apiKey: env.FREEAI_API_KEY,
+      preferredModel: model,
+      messages: [{ role: "system", content: systemContent }, ...body.messages],
       signal: req.signal,
     });
-
-    if (!upstream.ok) {
-      const errorText = await upstream.text();
-      return NextResponse.json(
-        { error: `FreeAI API error (${upstream.status}): ${errorText}` },
-        { status: upstream.status }
-      );
-    }
 
     const headers: Record<string, string> = {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
+      "X-Model-Used": usedModel,
     };
     if (activeChatId) headers["X-Chat-Id"] = activeChatId;
 
@@ -100,28 +135,23 @@ export async function POST(req: NextRequest) {
       const data = await upstream.json();
       const reply: string =
         data?.choices?.[0]?.message?.content ?? "No reply received.";
-      if (activeChatId) {
-        await saveAssistantReply(activeChatId, session.user.id, reply);
-      }
+      if (activeChatId) await saveAssistantReply(activeChatId, userId, reply);
       return new Response(reply, { headers });
     }
 
-    const userId = session.user.id;
     const stream = createTextStream({
       upstreamBody: upstream.body,
       signal: req.signal,
       onComplete: async (fullText) => {
-        if (activeChatId) await saveAssistantReply(activeChatId, userId, fullText);
+        if (activeChatId) {
+          await saveAssistantReply(activeChatId, userId, fullText);
+        }
       },
     });
 
     return new Response(stream, { headers });
   } catch (err) {
     if (req.signal.aborted) return new Response(null, { status: 499 });
-    console.error("Chat API error:", err);
-    return NextResponse.json(
-      { error: "Something went wrong on the server." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "/api/chat" });
   }
 }

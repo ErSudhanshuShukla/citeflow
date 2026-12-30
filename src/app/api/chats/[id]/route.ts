@@ -1,38 +1,40 @@
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
+import {
+  BadRequestError,
+  NotFoundError,
+  UnauthorizedError,
+  handleApiError,
+} from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import { parseOrThrow, renameChatSchema } from "@/lib/validators";
 import Chat from "@/models/Chat";
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
-// Reject malformed Mongo ObjectIds early with 400 instead of triggering a CastError (500)
-function validateChatId(id: string) {
-  return mongoose.isValidObjectId(id);
-}
-
-// GET /api/chats/[id] — Fetch a single conversation including all messages.
-export async function GET(_req: NextRequest, context: RouteContext) {
+async function requireValidChatContext(context: RouteContext) {
   const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  if (!session?.user?.id) throw new UnauthorizedError();
 
   const { id } = await context.params;
-  if (!validateChatId(id)) {
-    return NextResponse.json({ error: "Invalid chat ID." }, { status: 400 });
+  if (!mongoose.isValidObjectId(id)) {
+    throw new BadRequestError("Invalid chat ID.");
   }
 
+  return { userId: session.user.id, id };
+}
+
+// GET /api/chats/[id] — Fetch a single conversation with all messages
+export async function GET(_req: NextRequest, context: RouteContext) {
   try {
+    const { userId, id } = await requireValidChatContext(context);
     await connectDB();
 
-    // Scoping by userId guarantees users can only read their own conversations
-    const chat = await Chat.findOne({ _id: id, userId: session.user.id }).lean();
-    if (!chat) {
-      return NextResponse.json({ error: "Chat not found." }, { status: 404 });
-    }
+    const chat = await Chat.findOne({ _id: id, userId }).lean();
+    if (!chat) throw new NotFoundError("Chat not found.");
 
     return NextResponse.json({
       chat: {
@@ -47,50 +49,27 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       },
     });
   } catch (err) {
-    console.error("Failed to fetch chat:", err);
-    return NextResponse.json(
-      { error: "Failed to load chat." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "GET /api/chats/[id]" });
   }
 }
 
-// PATCH /api/chats/[id] — Rename an existing chat owned by the signed-in user.
+// PATCH /api/chats/[id] — Rename an existing chat owned by the user
 export async function PATCH(req: NextRequest, context: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { id } = await context.params;
-  if (!validateChatId(id)) {
-    return NextResponse.json({ error: "Invalid chat ID." }, { status: 400 });
-  }
-
   try {
-    const body = (await req.json()) as { title?: string };
-    const title = typeof body.title === "string" ? body.title.trim() : "";
-
-    if (!title) {
-      return NextResponse.json(
-        { error: "Chat title cannot be empty." },
-        { status: 400 }
-      );
-    }
+    const { userId, id } = await requireValidChatContext(context);
+    const rawBody = await req.json().catch(() => null);
+    const { title } = parseOrThrow(renameChatSchema, rawBody);
 
     await connectDB();
-
     const updated = await Chat.findOneAndUpdate(
-      { _id: id, userId: session.user.id },
+      { _id: id, userId },
       { title: title.slice(0, 100) },
       { new: true }
     )
       .select("_id title model updatedAt")
       .lean();
 
-    if (!updated) {
-      return NextResponse.json({ error: "Chat not found." }, { status: 404 });
-    }
+    if (!updated) throw new NotFoundError("Chat not found.");
 
     return NextResponse.json({
       chat: {
@@ -101,44 +80,21 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       },
     });
   } catch (err) {
-    console.error("Failed to rename chat:", err);
-    return NextResponse.json(
-      { error: "Failed to rename chat." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "PATCH /api/chats/[id]" });
   }
 }
 
-// DELETE /api/chats/[id] — Delete a chat owned by the signed-in user.
+// DELETE /api/chats/[id] — Delete a chat owned by the user
 export async function DELETE(_req: NextRequest, context: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const { id } = await context.params;
-  if (!validateChatId(id)) {
-    return NextResponse.json({ error: "Invalid chat ID." }, { status: 400 });
-  }
-
   try {
+    const { userId, id } = await requireValidChatContext(context);
     await connectDB();
 
-    const deleted = await Chat.findOneAndDelete({
-      _id: id,
-      userId: session.user.id,
-    });
-
-    if (!deleted) {
-      return NextResponse.json({ error: "Chat not found." }, { status: 404 });
-    }
+    const deleted = await Chat.findOneAndDelete({ _id: id, userId });
+    if (!deleted) throw new NotFoundError("Chat not found.");
 
     return NextResponse.json({ deleted: true });
   } catch (err) {
-    console.error("Failed to delete chat:", err);
-    return NextResponse.json(
-      { error: "Failed to delete chat." },
-      { status: 500 }
-    );
+    return handleApiError(err, { route: "DELETE /api/chats/[id]" });
   }
 }

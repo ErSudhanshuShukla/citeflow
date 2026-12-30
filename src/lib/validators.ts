@@ -1,0 +1,45 @@
+import { z } from "zod";
+import { BadRequestError } from "@/lib/errors";
+import { FREEAI_MODELS } from "@/types/chat";
+
+const ALLOWED_MODEL_IDS = FREEAI_MODELS.map((m) => m.id) as [
+  string,
+  ...string[],
+];
+
+export const chatMessageSchema = z.object({
+  role: z.enum(["user", "assistant", "system"]),
+  content: z.string().min(1, "Message content cannot be empty.").max(12000),
+});
+
+export const chatRequestSchema = z.object({
+  messages: z
+    .array(chatMessageSchema)
+    .min(1, "At least one message is required.")
+    .max(100, "Conversation is too long."),
+  model: z.enum(ALLOWED_MODEL_IDS).optional(),
+  chatId: z.string().nullable().optional(),
+  temporary: z.boolean().optional(),
+});
+
+export const createChatSchema = z.object({
+  title: z.string().trim().min(1).max(100).optional(),
+  model: z.enum(ALLOWED_MODEL_IDS).optional(),
+});
+
+export const renameChatSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Chat title cannot be empty.")
+    .max(100, "Chat title is too long."),
+});
+
+export function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input);
+  if (!result.success) {
+    const message = result.error.issues[0]?.message || "Invalid request body.";
+    throw new BadRequestError(message);
+  }
+  return result.data;
+}
