@@ -7,6 +7,7 @@ import { CiteFlowLogo } from "@/components/CiteFlowLogo";
 import { SidebarChatList } from "@/components/SidebarChatList";
 import { SidebarRail } from "@/components/SidebarRail";
 import {
+  BookIcon,
   ComposeIcon,
   SearchIcon,
   ShareIcon,
@@ -33,6 +34,7 @@ interface SidebarProps {
   onShareChat: (chat: ChatSummary) => void;
   onRequestDeleteChat: (chat: ChatSummary) => void;
   onOpenSharedLinks: () => void;
+  onOpenDocuments: () => void;
   onRequestClearAll: () => void;
   onRequestLogout: () => void;
 }
@@ -57,6 +59,7 @@ export const Sidebar = memo(function Sidebar({
   onShareChat,
   onRequestDeleteChat,
   onOpenSharedLinks,
+  onOpenDocuments,
   onRequestClearAll,
   onRequestLogout,
 }: SidebarProps) {
@@ -90,6 +93,7 @@ export const Sidebar = memo(function Sidebar({
           onOpenSearch={onOpenSearch}
           onSelectChat={onSelectChat}
           onOpenSharedLinks={onOpenSharedLinks}
+          onOpenDocuments={onOpenDocuments}
           onRequestClearAll={onRequestClearAll}
           onRequestLogout={onRequestLogout}
         />
@@ -147,14 +151,24 @@ export const Sidebar = memo(function Sidebar({
             </button>
 
             {isSignedIn && (
-              <button
-                type="button"
-                onClick={onOpenSharedLinks}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
-              >
-                <ShareIcon className="size-4 text-[#b4b4b4]" />
-                <span>Shared links</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenDocuments}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+                >
+                  <BookIcon className="size-4 text-[#b4b4b4]" />
+                  <span>Knowledge</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenSharedLinks}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+                >
+                  <ShareIcon className="size-4 text-[#b4b4b4]" />
+                  <span>Shared links</span>
+                </button>
+              </>
             )}
           </div>
 

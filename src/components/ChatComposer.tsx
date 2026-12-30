@@ -12,6 +12,7 @@ import {
   ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
+  PaperclipIcon,
   StopIcon,
 } from "@/components/icons";
 import { FREEAI_MODELS } from "@/types/chat";
@@ -34,6 +35,7 @@ interface ChatComposerProps {
   onSubmit: (e: SubmitEvent<HTMLFormElement>) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   onStop: () => void;
+  onOpenDocuments?: () => void;
 }
 
 export function ChatComposer({
@@ -48,6 +50,7 @@ export function ChatComposer({
   onSubmit,
   onKeyDown,
   onStop,
+  onOpenDocuments,
 }: ChatComposerProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -82,7 +85,22 @@ export function ChatComposer({
           className="max-h-45 min-h-7 w-full resize-none bg-transparent py-1 text-[15px] leading-6 text-[#ececec] placeholder-[#9b9b9b] focus:outline-hidden disabled:opacity-50"
         />
 
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            {onOpenDocuments && (
+              <button
+                type="button"
+                onClick={onOpenDocuments}
+                aria-label="Upload PDF or notes"
+                title="Upload PDF or notes"
+                className="flex size-8 items-center justify-center rounded-full text-[#b4b4b4] transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+              >
+                <PaperclipIcon className="size-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
           {/* Antigravity-style inline model selector */}
           <div className="relative" ref={menuRef}>
             <button
@@ -152,6 +170,7 @@ export function ChatComposer({
               <ArrowUpIcon className="h-4 w-4" />
             </button>
           )}
+          </div>
         </div>
       </div>
     </form>

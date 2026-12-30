@@ -13,8 +13,15 @@ import {
 } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { OWNER_SYSTEM_INFO, isOwnerQuery } from "@/lib/owner";
+import {
+  applySlidingWindow,
+  buildRagSystemContext,
+  retrieveTopChunks,
+} from "@/lib/rag";
+import { connectDB } from "@/lib/mongodb";
 import { assertRateLimit } from "@/lib/rateLimit";
 import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
+import KnowledgeDoc from "@/models/Document";
 import { FREEAI_MODELS } from "@/types/chat";
 
 const DEFAULT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
@@ -97,9 +104,39 @@ export async function POST(req: NextRequest) {
     const body = parseOrThrow(chatRequestSchema, rawBody);
 
     const model = body.model || env.FREEAI_MODEL;
-    const systemContent = isOwnerQuery(body.messages)
+    const latestMessage = body.messages[body.messages.length - 1];
+    const contextMessages = applySlidingWindow(body.messages);
+
+    let systemContent = isOwnerQuery(body.messages)
       ? `${DEFAULT_SYSTEM_PROMPT}\n\n${OWNER_SYSTEM_INFO}`
       : DEFAULT_SYSTEM_PROMPT;
+
+    // Retrieve top matching note/document chunks for citation-backed RAG answers
+    if (body.temporary !== true && latestMessage.role === "user") {
+      try {
+        await connectDB();
+        const docs = await KnowledgeDoc.find({ userId })
+          .select("_id title chunks")
+          .limit(30)
+          .lean();
+
+        const hits = retrieveTopChunks(
+          latestMessage.content,
+          docs.map((d) => ({
+            id: d._id.toString(),
+            title: d.title,
+            chunks: d.chunks,
+          }))
+        );
+
+        const ragBlock = buildRagSystemContext(hits);
+        if (ragBlock) {
+          systemContent = `${systemContent}\n\n${ragBlock}`;
+        }
+      } catch (ragErr) {
+        logger.warn("RAG retrieval skipped due to error", { error: ragErr });
+      }
+    }
 
     const activeChatId =
       body.temporary === true
@@ -108,14 +145,14 @@ export async function POST(req: NextRequest) {
             chatId: body.chatId,
             userId,
             model,
-            latestMessage: body.messages[body.messages.length - 1],
+            latestMessage,
           });
 
     const { response: upstream, usedModel } = await fetchUpstreamWithFallback({
       baseUrl: env.FREEAI_BASE_URL,
       apiKey: env.FREEAI_API_KEY,
       preferredModel: model,
-      messages: [{ role: "system", content: systemContent }, ...body.messages],
+      messages: [{ role: "system", content: systemContent }, ...contextMessages],
       signal: req.signal,
     });
 

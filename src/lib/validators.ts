@@ -46,6 +46,19 @@ export const userPreferencesSchema = z.object({
   desktopSidebarOpen: z.boolean(),
 });
 
+export const createDocumentSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Document title is required.")
+    .max(120, "Title is too long."),
+  content: z
+    .string()
+    .trim()
+    .min(20, "Add at least 20 characters of text.")
+    .max(100_000, "Document is too large (max 100k characters)."),
+});
+
 export function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success) {

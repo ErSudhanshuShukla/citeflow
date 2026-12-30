@@ -13,6 +13,7 @@ import { ChatComposer } from "@/components/ChatComposer";
 import { ChatHeader } from "@/components/ChatHeader";
 import { ChatMessages } from "@/components/ChatMessages";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DocumentsModal } from "@/components/DocumentsModal";
 import { SearchChatsModal } from "@/components/SearchChatsModal";
 import { SharedLinksModal } from "@/components/SharedLinksModal";
 import { Sidebar } from "@/components/Sidebar";
@@ -48,6 +49,7 @@ export default function HomePage() {
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] =
     useState<ChatSummary | null>(null);
@@ -236,6 +238,7 @@ export default function HomePage() {
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
       onStop={chat.stopStream}
+      onOpenDocuments={isSignedIn ? () => setDocsOpen(true) : undefined}
     />
   );
 
@@ -279,6 +282,10 @@ export default function HomePage() {
         onRequestDeleteChat={setPendingDeleteChat}
         onOpenSharedLinks={() => {
           setSharedLinksOpen(true);
+          setMobileSidebarOpen(false);
+        }}
+        onOpenDocuments={() => {
+          setDocsOpen(true);
           setMobileSidebarOpen(false);
         }}
         onRequestClearAll={() => setClearAllOpen(true)}
@@ -383,6 +390,11 @@ export default function HomePage() {
               await chat.revokeAllShares();
               showToast("All share links revoked");
             }}
+          />
+          <DocumentsModal
+            open={docsOpen}
+            onClose={() => setDocsOpen(false)}
+            onToast={showToast}
           />
         </>
       )}

@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { AuthButton, GoogleIcon } from "@/components/AuthButton";
 import { CiteFlowLogo } from "@/components/CiteFlowLogo";
 import {
+  BookIcon,
   ChatBubbleIcon,
   ComposeIcon,
   SearchIcon,
@@ -24,6 +25,7 @@ interface SidebarRailProps {
   onOpenSearch: () => void;
   onSelectChat: (chatId: string) => void;
   onOpenSharedLinks: () => void;
+  onOpenDocuments: () => void;
   onRequestClearAll: () => void;
   onRequestLogout: () => void;
 }
@@ -39,6 +41,7 @@ export function SidebarRail({
   onOpenSearch,
   onSelectChat,
   onOpenSharedLinks,
+  onOpenDocuments,
   onRequestClearAll,
   onRequestLogout,
 }: SidebarRailProps) {
@@ -147,6 +150,14 @@ export function SidebarRail({
                 </div>
               )}
             </div>
+
+            <RailButton
+              label="Knowledge"
+              onClick={onOpenDocuments}
+              className="text-[#b4b4b4] hover:bg-white/8 hover:text-white"
+            >
+              <BookIcon className="size-4.25" />
+            </RailButton>
 
             <RailButton
               label="Shared links"
