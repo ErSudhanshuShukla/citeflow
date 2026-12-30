@@ -1,0 +1,66 @@
+import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+
+// Subdocument schema for individual conversation turns.
+// Stored inline inside each Chat document since conversations are loaded as a unit.
+const messageSchema = new Schema(
+  {
+    role: {
+      type: String,
+      enum: ["user", "assistant", "system"],
+      required: true,
+    },
+    content: {
+      type: String,
+      required: true,
+    },
+  },
+  { _id: false, timestamps: { createdAt: true, updatedAt: false } }
+);
+
+const chatSchema = new Schema(
+  {
+    // Owner reference — every API query scopes by userId to prevent cross-user access
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    title: {
+      type: String,
+      trim: true,
+      default: "New chat",
+      maxlength: 100,
+    },
+    model: {
+      type: String,
+      default: "auto/chat:free",
+    },
+    messages: {
+      type: [messageSchema],
+      default: [],
+    },
+    // Public read-only sharing uses an unguessable token instead of exposing _id
+    isShared: {
+      type: Boolean,
+      default: false,
+    },
+    shareId: {
+      type: String,
+      unique: true,
+      sparse: true,
+    },
+  },
+  { timestamps: true }
+);
+
+// Compound index speeds up the sidebar query: find user's chats sorted newest first
+chatSchema.index({ userId: 1, updatedAt: -1 });
+
+export type IChat = InferSchemaType<typeof chatSchema>;
+
+// Reuse compiled model across Next.js dev hot-reloads to avoid OverwriteModelError
+const Chat: Model<IChat> =
+  mongoose.models.Chat || mongoose.model<IChat>("Chat", chatSchema);
+
+export default Chat;
