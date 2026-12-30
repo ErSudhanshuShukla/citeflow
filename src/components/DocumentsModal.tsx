@@ -7,13 +7,19 @@ import {
   type DragEvent,
   type SubmitEvent,
 } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   BookIcon,
   CloseIcon,
   PaperclipIcon,
   TrashIcon,
 } from "@/components/icons";
-import { MAX_UPLOAD_BYTES, getAllowedUploadKind } from "@/lib/documentUpload";
+import {
+  MAX_DOCUMENTS_PER_USER,
+  MAX_DOCUMENT_CHARS,
+  MAX_UPLOAD_BYTES,
+  getAllowedUploadKind,
+} from "@/lib/documentUpload";
 
 interface DocumentSummary {
   id: string;
@@ -43,6 +49,12 @@ export function DocumentsModal({
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<DocumentSummary | null>(
+    null
+  );
+  const [deletingOne, setDeletingOne] = useState(false);
+  const [clearAllOpen, setClearAllOpen] = useState(false);
+  const [clearingAll, setClearingAll] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -66,13 +78,13 @@ export function DocumentsModal({
   const loading = open && !loaded;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || pendingDelete || clearAllOpen) return;
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  }, [open, pendingDelete, clearAllOpen, onClose]);
 
   if (!open) return null;
 
@@ -161,14 +173,39 @@ export function DocumentsModal({
     }
   }
 
-  async function handleDelete(id: string) {
+  async function confirmDeleteOne() {
+    if (!pendingDelete || deletingOne) return;
+    setDeletingOne(true);
     try {
-      const res = await fetch(`/api/documents/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/documents/${pendingDelete.id}`, {
+        method: "DELETE",
+      });
       if (!res.ok) throw new Error("Failed to remove document.");
-      setDocs((prev) => prev.filter((d) => d.id !== id));
-      onToast("Source removed");
+      setDocs((prev) => prev.filter((d) => d.id !== pendingDelete.id));
+      onToast("Removed from Knowledge");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Delete failed.");
+    } finally {
+      setDeletingOne(false);
+      setPendingDelete(null);
+    }
+  }
+
+  async function confirmClearAll() {
+    if (clearingAll) return;
+    setClearingAll(true);
+    try {
+      const res = await fetch("/api/documents?all=true", {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to clear sources.");
+      setDocs([]);
+      onToast("All sources cleared");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to clear sources.");
+    } finally {
+      setClearingAll(false);
+      setClearAllOpen(false);
     }
   }
 
@@ -193,7 +230,8 @@ export function DocumentsModal({
             <div>
               <h2 className="text-base font-semibold text-white">Knowledge</h2>
               <p className="text-xs text-[#9b9b9b]">
-                Upload files or paste notes for cited answers.
+                {docs.length} of {MAX_DOCUMENTS_PER_USER} sources used · Up to 4
+                MB per file
               </p>
             </div>
           </div>
@@ -258,7 +296,7 @@ export function DocumentsModal({
                     : "Drop a file or click to upload"}
                 </p>
                 <p className="mt-0.5 text-xs text-[#8e8e8e]">
-                  PDF, TXT, or MD · Max 4 MB
+                  PDF, TXT, or MD · Up to 4 MB
                 </p>
               </div>
               <input
@@ -290,7 +328,11 @@ export function DocumentsModal({
                 required
                 className="w-full flex-1 resize-none rounded-xl border border-white/10 bg-[#171717] px-3.5 py-2 text-sm leading-5 text-white placeholder-[#8e8e8e] focus:border-white/25 focus:outline-hidden"
               />
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] tabular-nums text-[#8e8e8e]">
+                  {content.length.toLocaleString()} of{" "}
+                  {MAX_DOCUMENT_CHARS.toLocaleString()} characters
+                </span>
                 <button
                   type="submit"
                   disabled={
@@ -305,12 +347,6 @@ export function DocumentsModal({
           )}
         </div>
 
-        {error && (
-          <p className="mt-3 rounded-xl border border-red-500/30 bg-red-950/30 px-3 py-2 text-xs text-red-200">
-            {error}
-          </p>
-        )}
-
         {/* Saved sources (stable height prevents open/load jump) */}
         <div className="mt-4 h-36 overflow-hidden border-t border-white/8 pt-3">
           {loading ? (
@@ -320,7 +356,7 @@ export function DocumentsModal({
             </div>
           ) : docs.length === 0 ? (
             <div className="flex h-full items-center justify-center">
-              <p className="text-xs text-[#8e8e8e]">No sources yet.</p>
+              <p className="text-xs text-[#8e8e8e]">No sources added yet.</p>
             </div>
           ) : (
             <ul className="scrollbar-thin flex h-full flex-col gap-1 overflow-y-auto pr-1">
@@ -339,7 +375,7 @@ export function DocumentsModal({
                   </div>
                   <button
                     type="button"
-                    onClick={() => handleDelete(doc.id)}
+                    onClick={() => setPendingDelete(doc)}
                     aria-label="Remove source"
                     className="flex size-7 shrink-0 items-center justify-center rounded-lg text-[#9b9b9b] transition hover:bg-red-500/15 hover:text-red-300"
                   >
@@ -350,7 +386,53 @@ export function DocumentsModal({
             </ul>
           )}
         </div>
+
+        {/* Fixed-height footer keeps modal stable when adding/removing sources or showing errors */}
+        <div className="mt-3 flex h-7 items-center justify-between gap-2">
+          <p className="truncate text-xs text-red-300">{error ?? ""}</p>
+          {docs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setClearAllOpen(true)}
+              className="shrink-0 rounded-full px-3 py-1 text-xs font-medium text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
+            >
+              Clear all
+            </button>
+          )}
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete source?"
+        description={
+          <>
+            Remove{" "}
+            <span className="font-medium text-white">
+              &ldquo;{pendingDelete?.title}&rdquo;
+            </span>{" "}
+            from Knowledge? This action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loadingLabel="Deleting..."
+        variant="danger"
+        loading={deletingOne}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={confirmDeleteOne}
+      />
+
+      <ConfirmDialog
+        open={clearAllOpen}
+        title="Clear all sources?"
+        description="This will permanently delete all uploaded PDFs and notes from your Knowledge base."
+        confirmLabel="Clear all"
+        loadingLabel="Clearing..."
+        variant="danger"
+        loading={clearingAll}
+        onCancel={() => setClearAllOpen(false)}
+        onConfirm={confirmClearAll}
+      />
     </div>
   );
 }

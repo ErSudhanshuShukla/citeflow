@@ -3,6 +3,7 @@
 import { signOut } from "next-auth/react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DocumentsModal } from "@/components/DocumentsModal";
+import { MemoryModal } from "@/components/MemoryModal";
 import { SearchChatsModal } from "@/components/SearchChatsModal";
 import { SharedLinksModal } from "@/components/SharedLinksModal";
 import type { ChatSummary } from "@/types/chat";
@@ -15,6 +16,7 @@ interface HomeDialogsProps {
   sharedLinksOpen: boolean;
   docsOpen: boolean;
   docsResetKey: number;
+  memoryOpen: boolean;
   pendingDeleteChat: ChatSummary | null;
   deletingChat: boolean;
   clearAllOpen: boolean;
@@ -26,6 +28,7 @@ interface HomeDialogsProps {
   onCloseSearch: () => void;
   onCloseSharedLinks: () => void;
   onCloseDocs: () => void;
+  onCloseMemory: () => void;
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onRevokeShare: (chatId: string) => Promise<void>;
@@ -50,6 +53,7 @@ export function HomeDialogs({
   sharedLinksOpen,
   docsOpen,
   docsResetKey,
+  memoryOpen,
   pendingDeleteChat,
   deletingChat,
   clearAllOpen,
@@ -61,6 +65,7 @@ export function HomeDialogs({
   onCloseSearch,
   onCloseSharedLinks,
   onCloseDocs,
+  onCloseMemory,
   onSelectChat,
   onNewChat,
   onRevokeShare,
@@ -104,6 +109,11 @@ export function HomeDialogs({
             key={docsResetKey}
             open={docsOpen}
             onClose={onCloseDocs}
+            onToast={onToast}
+          />
+          <MemoryModal
+            open={memoryOpen}
+            onClose={onCloseMemory}
             onToast={onToast}
           />
         </>

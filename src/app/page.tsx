@@ -41,6 +41,7 @@ export default function HomePage() {
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
   const [docsResetKey, setDocsResetKey] = useState(0);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] =
     useState<ChatSummary | null>(null);
@@ -303,6 +304,10 @@ export default function HomePage() {
           setDocsOpen(true);
           setMobileSidebarOpen(false);
         }}
+        onOpenMemory={() => {
+          setMemoryOpen(true);
+          setMobileSidebarOpen(false);
+        }}
         onRequestClearAll={() => setClearAllOpen(true)}
         onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
         onRequestLogout={() => setLogoutOpen(true)}
@@ -392,6 +397,7 @@ export default function HomePage() {
         sharedLinksOpen={sharedLinksOpen}
         docsOpen={docsOpen}
         docsResetKey={docsResetKey}
+        memoryOpen={memoryOpen}
         pendingDeleteChat={pendingDeleteChat}
         deletingChat={deletingChat}
         clearAllOpen={clearAllOpen}
@@ -403,6 +409,7 @@ export default function HomePage() {
         onCloseSearch={() => setSearchOpen(false)}
         onCloseSharedLinks={() => setSharedLinksOpen(false)}
         onCloseDocs={() => setDocsOpen(false)}
+        onCloseMemory={() => setMemoryOpen(false)}
         onSelectChat={handleSelectChat}
         onNewChat={handleNewChat}
         onRevokeShare={chat.revokeShare}

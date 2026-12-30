@@ -102,14 +102,14 @@ export function ChatComposer({
             )}
             {dailyUsage && (
               <span
-                title="Daily demo message quota"
+                title="Daily message limit"
                 className={`text-[11px] tabular-nums ${
                   dailyUsage.remaining <= 5
                     ? "text-amber-300/90"
                     : "text-[#8e8e8e]"
                 }`}
               >
-                {dailyUsage.remaining}/{dailyUsage.limit} left today
+                {dailyUsage.remaining} of {dailyUsage.limit} left today
               </span>
             )}
           </div>

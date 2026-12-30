@@ -6,6 +6,7 @@
  * All nodes and tools emit live `AgentStep` events for the UI and are
  * traced via LangSmith when `LANGSMITH_TRACING=true` is configured.
  */
+import crypto from "crypto";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { traceable } from "langsmith/traceable";
 import { runInputGuard } from "@/lib/agent/guardrails";
@@ -16,8 +17,15 @@ import {
   type ToolResult,
 } from "@/lib/agent/tools";
 import { logger } from "@/lib/logger";
+import {
+  MAX_MEMORIES_PER_USER,
+  buildMemorySystemContext,
+  extractMemoryCandidates,
+} from "@/lib/memory";
+import { connectDB } from "@/lib/mongodb";
 import { OWNER_SYSTEM_INFO, isOwnerQuery } from "@/lib/owner";
 import { buildRagSystemContext, type RetrievedChunk } from "@/lib/rag";
+import User from "@/models/User";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
 const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant.
@@ -299,6 +307,49 @@ export async function runCiteFlowAgent({
     })
     .addNode("prepare_prompt", async (state) => {
       const blocks: string[] = [DEFAULT_SYSTEM_PROMPT];
+
+      // Always-on persistent User Memory (skipped in Temporary Chat mode)
+      if (!state.temporary) {
+        try {
+          await connectDB();
+          const user = await User.findById(state.userId).select("memories");
+          if (user) {
+            const candidates = extractMemoryCandidates(state.query);
+            let added = 0;
+
+            for (const candidate of candidates) {
+              const exists = user.memories.some(
+                (m) => m.content.toLowerCase() === candidate.toLowerCase()
+              );
+              if (!exists && user.memories.length < MAX_MEMORIES_PER_USER) {
+                user.memories.push({
+                  id: crypto.randomBytes(6).toString("hex"),
+                  content: candidate,
+                  createdAt: new Date(),
+                });
+                added += 1;
+              }
+            }
+
+            if (added > 0) {
+              await user.save();
+              emit({
+                id: "memory-save",
+                label: "Saved to memory",
+                detail: candidates.slice(0, added).join(" · "),
+                status: "done",
+              });
+            }
+
+            const memoryBlock = buildMemorySystemContext(
+              user.memories.map((m) => m.content)
+            );
+            if (memoryBlock) blocks.push(memoryBlock);
+          }
+        } catch (memErr) {
+          logger.warn("User memory load/save skipped", { error: memErr });
+        }
+      }
 
       if (state.includeOwnerInfo) {
         blocks.push(OWNER_SYSTEM_INFO);

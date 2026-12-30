@@ -81,3 +81,22 @@ export async function POST(req: NextRequest) {
     return handleApiError(err, { route: "POST /api/documents" });
   }
 }
+
+// DELETE /api/documents?all=true — Delete all Knowledge documents owned by the user
+export async function DELETE(req: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) throw new UnauthorizedError();
+
+    if (req.nextUrl.searchParams.get("all") !== "true") {
+      throw new BadRequestError("Pass ?all=true to clear all documents.");
+    }
+
+    await connectDB();
+    const result = await KnowledgeDoc.deleteMany({ userId: session.user.id });
+
+    return NextResponse.json({ deletedCount: result.deletedCount });
+  } catch (err) {
+    return handleApiError(err, { route: "DELETE /api/documents" });
+  }
+}

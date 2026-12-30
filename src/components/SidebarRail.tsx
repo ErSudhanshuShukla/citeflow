@@ -11,6 +11,7 @@ import {
   SearchIcon,
   ShareIcon,
   SidebarIcon,
+  SparkIcon,
 } from "@/components/icons";
 import type { ChatSummary } from "@/types/chat";
 
@@ -26,6 +27,7 @@ interface SidebarRailProps {
   onSelectChat: (chatId: string) => void;
   onOpenSharedLinks: () => void;
   onOpenDocuments: () => void;
+  onOpenMemory: () => void;
   onRequestClearAll: () => void;
   onRequestDeleteAccount: () => void;
   onRequestLogout: () => void;
@@ -43,6 +45,7 @@ export function SidebarRail({
   onSelectChat,
   onOpenSharedLinks,
   onOpenDocuments,
+  onOpenMemory,
   onRequestClearAll,
   onRequestDeleteAccount,
   onRequestLogout,
@@ -161,6 +164,14 @@ export function SidebarRail({
               className="text-[#b4b4b4] hover:bg-white/8 hover:text-white"
             >
               <BookIcon className="size-4.25" />
+            </RailButton>
+
+            <RailButton
+              label="Memory"
+              onClick={onOpenMemory}
+              className="text-[#b4b4b4] hover:bg-white/8 hover:text-white"
+            >
+              <SparkIcon className="size-4.25" />
             </RailButton>
 
             <RailButton

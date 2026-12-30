@@ -1,6 +1,7 @@
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB (Vercel-safe)
 export const MAX_DOCUMENT_CHARS = 100_000;
 export const MIN_DOCUMENT_CHARS = 20;
+export const MAX_DOCUMENTS_PER_USER = 5;
 
 export type UploadFileKind = "pdf" | "text";
 

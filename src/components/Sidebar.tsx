@@ -12,6 +12,7 @@ import {
   SearchIcon,
   ShareIcon,
   SidebarIcon,
+  SparkIcon,
 } from "@/components/icons";
 import type { ChatSummary } from "@/types/chat";
 
@@ -35,6 +36,7 @@ interface SidebarProps {
   onRequestDeleteChat: (chat: ChatSummary) => void;
   onOpenSharedLinks: () => void;
   onOpenDocuments: () => void;
+  onOpenMemory: () => void;
   onRequestClearAll: () => void;
   onRequestDeleteAccount: () => void;
   onRequestLogout: () => void;
@@ -61,6 +63,7 @@ export const Sidebar = memo(function Sidebar({
   onRequestDeleteChat,
   onOpenSharedLinks,
   onOpenDocuments,
+  onOpenMemory,
   onRequestClearAll,
   onRequestDeleteAccount,
   onRequestLogout,
@@ -96,6 +99,7 @@ export const Sidebar = memo(function Sidebar({
           onSelectChat={onSelectChat}
           onOpenSharedLinks={onOpenSharedLinks}
           onOpenDocuments={onOpenDocuments}
+          onOpenMemory={onOpenMemory}
           onRequestClearAll={onRequestClearAll}
           onRequestDeleteAccount={onRequestDeleteAccount}
           onRequestLogout={onRequestLogout}
@@ -162,6 +166,14 @@ export const Sidebar = memo(function Sidebar({
                 >
                   <BookIcon className="size-4 text-[#b4b4b4]" />
                   <span>Knowledge</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenMemory}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+                >
+                  <SparkIcon className="size-4 text-[#b4b4b4]" />
+                  <span>Memory</span>
                 </button>
                 <button
                   type="button"
