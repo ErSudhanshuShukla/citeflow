@@ -11,7 +11,12 @@ import { OWNER_SYSTEM_INFO, isOwnerQuery } from "@/lib/owner";
 import { buildRagSystemContext, type RetrievedChunk } from "@/lib/rag";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
-const DEFAULT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
+const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant.
+
+Your built-in tools (run automatically by the server when relevant):
+${TOOL_REGISTRY.map((t) => `- ${t.name}: ${t.description}`).join("\n")}
+
+When the user asks what tools or capabilities you have, list these clearly.`;
 
 const AgentState = Annotation.Root({
   messages: Annotation<ChatMessage[]>(),
