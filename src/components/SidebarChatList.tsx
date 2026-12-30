@@ -25,6 +25,20 @@ interface SidebarChatListProps {
   onRequestDeleteChat: (chat: ChatSummary) => void;
 }
 
+type ChatSortOrder = "newest" | "oldest" | "az";
+
+const SORT_LABELS: Record<ChatSortOrder, string> = {
+  newest: "Newest",
+  oldest: "Oldest",
+  az: "A–Z",
+};
+
+const NEXT_SORT: Record<ChatSortOrder, ChatSortOrder> = {
+  newest: "oldest",
+  oldest: "az",
+  az: "newest",
+};
+
 export function SidebarChatList({
   isSignedIn,
   chats,
@@ -39,6 +53,7 @@ export function SidebarChatList({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [menuChatId, setMenuChatId] = useState<string | null>(null);
+  const [sortOrder, setSortOrder] = useState<ChatSortOrder>("newest");
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,7 +97,12 @@ export function SidebarChatList({
   }
 
   const pinnedChats = chats.filter((c) => c.isPinned);
-  const recentChats = chats.filter((c) => !c.isPinned);
+  const recentChats = [...chats.filter((c) => !c.isPinned)].sort((a, b) => {
+    if (sortOrder === "az") return a.title.localeCompare(b.title);
+    const diff =
+      new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+    return sortOrder === "oldest" ? diff : -diff;
+  });
 
   function renderItems(items: ChatSummary[]) {
     return (
@@ -254,11 +274,20 @@ export function SidebarChatList({
 
       {recentChats.length > 0 && (
         <div>
-          {pinnedChats.length > 0 && (
-            <p className="mb-1.5 px-2.5 text-xs font-medium text-[#8e8e8e]">
-              Recents
-            </p>
-          )}
+          <div className="mb-1.5 flex items-center justify-between px-2.5">
+            <p className="text-xs font-medium text-[#8e8e8e]">Recents</p>
+            {recentChats.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setSortOrder((prev) => NEXT_SORT[prev])}
+                title="Click to cycle sort order"
+                aria-label={`Sort chats: ${SORT_LABELS[sortOrder]}`}
+                className="rounded-full px-2 py-0.5 text-[11px] font-medium text-[#9b9b9b] transition hover:bg-white/8 hover:text-white active:scale-95"
+              >
+                {SORT_LABELS[sortOrder]}
+              </button>
+            )}
+          </div>
           {renderItems(recentChats)}
         </div>
       )}

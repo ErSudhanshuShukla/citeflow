@@ -174,9 +174,6 @@ export const Sidebar = memo(function Sidebar({
 
           {/* Recents list */}
           <div className="scrollbar-thin mt-2 flex-1 overflow-y-auto px-3 md:mt-5 md:px-2.5">
-            <p className="mb-2 hidden px-2.5 text-xs font-medium text-[#8e8e8e] md:block">
-              Recents
-            </p>
             <div className="mb-3 h-px bg-white/8 md:hidden" />
 
             <SidebarChatList

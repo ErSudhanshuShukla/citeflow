@@ -151,6 +151,8 @@ export function SidebarRail({
               )}
             </div>
 
+            <div className="my-1 h-px w-6 bg-white/10" aria-hidden="true" />
+
             <RailButton
               label="Knowledge"
               onClick={onOpenDocuments}
