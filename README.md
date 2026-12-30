@@ -63,7 +63,7 @@ Each tool lives in its own focused, documented file:
 2. **Reactive Cross-Chat Search (`search_past_chats`):** Searches the user's previous 20 saved chats when earlier discussions are referenced (skipped in Temporary Chat mode and excludes the active chat).
 
 ### Chat Management, Sharing & Security
-- **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort toggle, `Ctrl+K` Search, **Temporary Chat** (zero DB writes).
+- **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort toggle, `Ctrl+K` Search, **Temporary Chat** (zero DB writes), **Edit & resend** user messages, **clickable citation preview pills**, scroll-to-bottom button, tool-powered starter prompts, and offline/daily-limit status banner.
 - **Read-Only Sharing:** 1-click copy link (`/share/<shareId>`), `Shared links` table modal, instant revoke & revoke-all with confirmation dialogs, token regex validation before DB lookup.
 - **Full Data Control:** **`Clear all data`** (chats + shared links + Knowledge docs) and **`Delete account`** (wipes user profile + all owned data + signs out).
 - **Hardening:** Strict CSP & security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`), `userId` scoping on every query/mutation (IDOR-safe), SSRF redirect protection, and zero secrets in client bundles.
