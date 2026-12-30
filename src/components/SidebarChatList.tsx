@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SidebarChatsSkeleton } from "@/components/Skeletons";
 import {
   CheckIcon,
   CloseIcon,
@@ -42,20 +43,15 @@ export function SidebarChatList({
     cancelEdit();
   }
 
+  if (loading && chats.length === 0) {
+    return <SidebarChatsSkeleton />;
+  }
+
   if (!isSignedIn) {
     return (
       <p className="px-2.5 text-xs leading-relaxed text-[#6b6b6b]">
         Sign in to save and revisit your chats.
       </p>
-    );
-  }
-
-  if (loading && chats.length === 0) {
-    return (
-      <div className="space-y-1.5 px-1">
-        <div className="h-8 animate-pulse rounded-lg bg-white/5" />
-        <div className="h-8 animate-pulse rounded-lg bg-white/5" />
-      </div>
     );
   }
 

@@ -17,6 +17,10 @@ import { SearchChatsModal } from "@/components/SearchChatsModal";
 import { ShareChatModal } from "@/components/ShareChatModal";
 import { Sidebar } from "@/components/Sidebar";
 import {
+  ConversationSkeleton,
+  WorkspaceSkeleton,
+} from "@/components/Skeletons";
+import {
   EmptyChatScreen,
   SignedOutScreen,
 } from "@/components/WelcomeScreen";
@@ -67,8 +71,11 @@ export default function HomePage() {
     return () => cancelAnimationFrame(id);
   }, [refreshGreeting]);
 
+  // Avoid smooth-scroll fighting itself on rapid streamed token updates
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({
+      behavior: chat.loading ? "auto" : "smooth",
+    });
   }, [chat.messages, chat.loading]);
 
   useEffect(() => {
@@ -175,10 +182,11 @@ export default function HomePage() {
     <div className="flex h-dvh w-full overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
       <Sidebar
         isSignedIn={isSignedIn}
+        authLoading={status === "loading"}
         mobileOpen={mobileSidebarOpen}
         desktopOpen={desktopSidebarOpen}
         chats={chat.chats}
-        chatsLoading={chat.chatsLoading}
+        chatsLoading={status === "loading" || chat.chatsLoading}
         activeChatId={chat.activeChatId}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onToggleDesktop={() => setDesktopSidebarOpen((prev) => !prev)}
@@ -208,11 +216,11 @@ export default function HomePage() {
         />
 
         {status === "loading" ? (
-          <main className="flex flex-1 items-center justify-center text-sm text-[#9b9b9b]">
-            Loading...
-          </main>
+          <WorkspaceSkeleton />
         ) : !isSignedIn ? (
           <SignedOutScreen />
+        ) : chat.loadingChat ? (
+          <ConversationSkeleton />
         ) : isEmpty ? (
           <EmptyChatScreen
             heading={

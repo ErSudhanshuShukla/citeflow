@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
 import type { ChatMessage } from "@/types/chat";
 
@@ -6,8 +7,12 @@ interface ChatMessagesProps {
   animate?: boolean;
 }
 
-// Shared conversation renderer used by both the live chat page and read-only share page
-export function ChatMessages({ messages, animate = false }: ChatMessagesProps) {
+// Shared conversation renderer used by both the live chat page and read-only share page.
+// Memoized so typing in the composer does not re-render Markdown for every message.
+export const ChatMessages = memo(function ChatMessages({
+  messages,
+  animate = false,
+}: ChatMessagesProps) {
   const rowClass = animate ? "animate-message-in" : "";
 
   return (
@@ -27,4 +32,4 @@ export function ChatMessages({ messages, animate = false }: ChatMessagesProps) {
       )}
     </>
   );
-}
+});

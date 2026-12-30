@@ -19,6 +19,8 @@ export function useChatWorkspace(userId?: string) {
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
   const [chatsLoading, setChatsLoading] = useState(false);
+  const [chatsLoaded, setChatsLoaded] = useState(false);
+  const [loadingChat, setLoadingChat] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -45,7 +47,10 @@ export function useChatWorkspace(userId?: string) {
       .then((data: { chats?: ChatSummary[] } | null) => {
         if (!cancelled && data?.chats) setChats(data.chats);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setChatsLoaded(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -80,6 +85,7 @@ export function useChatWorkspace(userId?: string) {
     stopStream();
     setError(null);
     setTemporaryMode(false);
+    setLoadingChat(true);
 
     try {
       const res = await fetch(`/api/chats/${chatId}`);
@@ -95,6 +101,8 @@ export function useChatWorkspace(userId?: string) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load chat.");
       return false;
+    } finally {
+      setLoadingChat(false);
     }
   }
 
@@ -228,7 +236,8 @@ export function useChatWorkspace(userId?: string) {
     setError,
     temporaryMode,
     chats,
-    chatsLoading,
+    chatsLoading: chatsLoading || (Boolean(userId) && !chatsLoaded),
+    loadingChat,
     activeChatId,
     stopStream,
     resetChat,

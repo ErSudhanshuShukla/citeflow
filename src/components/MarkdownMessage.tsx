@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CheckIcon, CopyIcon } from "@/components/icons";
@@ -53,7 +53,7 @@ function CodeBlock({
   );
 }
 
-export function MarkdownMessage({
+export const MarkdownMessage = memo(function MarkdownMessage({
   content,
   showCopy = true,
 }: {
@@ -190,4 +190,4 @@ export function MarkdownMessage({
       )}
     </div>
   );
-}
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { signIn } from "next-auth/react";
 import { AuthButton, GoogleIcon } from "@/components/AuthButton";
 import { CiteFlowLogo } from "@/components/CiteFlowLogo";
@@ -10,6 +11,7 @@ import type { ChatSummary } from "@/types/chat";
 
 interface SidebarProps {
   isSignedIn: boolean;
+  authLoading: boolean;
   mobileOpen: boolean;
   desktopOpen: boolean;
   chats: ChatSummary[];
@@ -27,8 +29,9 @@ interface SidebarProps {
 }
 
 // Single-container sidebar: smooth drawer on mobile, smooth 260px <-> 56px rail on desktop
-export function Sidebar({
+export const Sidebar = memo(function Sidebar({
   isSignedIn,
+  authLoading,
   mobileOpen,
   desktopOpen,
   chats,
@@ -147,7 +150,15 @@ export function Sidebar({
 
           {/* Footer */}
           <div className="border-t border-white/6 px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3 md:p-2">
-            {isSignedIn ? (
+            {authLoading ? (
+              <div className="flex items-center gap-2.5 px-2 py-2">
+                <div className="size-8 shrink-0 animate-pulse rounded-full bg-white/10" />
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <div className="h-3.5 w-28 animate-pulse rounded bg-white/8" />
+                  <div className="h-2.5 w-12 animate-pulse rounded bg-white/5" />
+                </div>
+              </div>
+            ) : isSignedIn ? (
               <>
                 <div className="flex items-center justify-between gap-3 md:hidden">
                   <button
@@ -189,4 +200,4 @@ export function Sidebar({
       </aside>
     </>
   );
-}
+});
