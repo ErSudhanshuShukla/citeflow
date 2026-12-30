@@ -16,6 +16,7 @@ import {
 } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
+import { MAX_DOCUMENTS_PER_USER } from "@/lib/rateLimit";
 import KnowledgeDoc from "@/models/Document";
 
 // POST /api/documents/upload — Extract text from a PDF/TXT/MD file and store chunks for RAG
@@ -86,6 +87,15 @@ export async function POST(req: NextRequest) {
     const chunks = chunkText(content);
 
     await connectDB();
+    const existingCount = await KnowledgeDoc.countDocuments({
+      userId: session.user.id,
+    });
+    if (existingCount >= MAX_DOCUMENTS_PER_USER) {
+      throw new BadRequestError(
+        `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to upload another.`
+      );
+    }
+
     const doc = await KnowledgeDoc.create({
       userId: session.user.id,
       title,

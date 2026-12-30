@@ -239,6 +239,7 @@ export default function HomePage() {
       onKeyDown={handleKeyDown}
       onStop={chat.stopStream}
       onOpenDocuments={isSignedIn ? () => setDocsOpen(true) : undefined}
+      dailyUsage={isSignedIn ? chat.dailyUsage : null}
     />
   );
 

@@ -3,54 +3,86 @@ import { Redis } from "@upstash/redis";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 
+export const BURST_WINDOW_MS = 60_000;
+export const BURST_MAX_REQUESTS = 8;
+export const DAILY_MESSAGE_LIMIT = 25;
+export const MAX_DOCUMENTS_PER_USER = 5;
+
 export class RateLimitError extends AppError {
-  constructor(public readonly retryAfterSeconds: number) {
-    super(
-      `Too many requests. Please wait ${retryAfterSeconds}s and try again.`,
-      429,
-      "RATE_LIMITED"
-    );
+  constructor(
+    public readonly retryAfterSeconds: number,
+    message = `Too many requests. Please wait ${retryAfterSeconds}s and try again.`
+  ) {
+    super(message, 429, "RATE_LIMITED");
   }
 }
 
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS = 20;
+export interface DailyUsage {
+  used: number;
+  limit: number;
+  remaining: number;
+  resetInSeconds: number;
+}
 
+let upstashRedis: Redis | null | undefined;
 let upstashLimiter: Ratelimit | null | undefined;
 const localWindowLog = new Map<string, number[]>();
+const localDailyCounts = new Map<string, number>();
 
-// Lazily initialize Upstash only when credentials are configured
-function getUpstashLimiter(): Ratelimit | null {
-  if (upstashLimiter !== undefined) return upstashLimiter;
-
+function getUpstashRedis(): Redis | null {
+  if (upstashRedis !== undefined) return upstashRedis;
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-
   if (!url || !token) {
+    upstashRedis = null;
+    return null;
+  }
+  upstashRedis = new Redis({ url, token });
+  return upstashRedis;
+}
+
+function getUpstashLimiter(): Ratelimit | null {
+  if (upstashLimiter !== undefined) return upstashLimiter;
+  const redis = getUpstashRedis();
+  if (!redis) {
     upstashLimiter = null;
     return null;
   }
 
   upstashLimiter = new Ratelimit({
-    redis: new Redis({ url, token }),
-    limiter: Ratelimit.slidingWindow(MAX_REQUESTS, "1 m"),
+    redis,
+    limiter: Ratelimit.slidingWindow(BURST_MAX_REQUESTS, "1 m"),
     prefix: "citeflow:ratelimit",
   });
-
   return upstashLimiter;
+}
+
+function getUtcDayKey(userId: string): string {
+  const day = new Date().toISOString().slice(0, 10);
+  return `citeflow:daily:${day}:${userId}`;
+}
+
+function secondsUntilUtcMidnight(): number {
+  const now = new Date();
+  const nextMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1
+  );
+  return Math.max(1, Math.ceil((nextMidnight - now.getTime()) / 1000));
 }
 
 function checkLocalLimit(key: string) {
   const now = Date.now();
-  const windowStart = now - WINDOW_MS;
+  const windowStart = now - BURST_WINDOW_MS;
   const recent = (localWindowLog.get(key) ?? []).filter(
     (ts) => ts > windowStart
   );
 
-  if (recent.length >= MAX_REQUESTS) {
+  if (recent.length >= BURST_MAX_REQUESTS) {
     const retryAfter = Math.max(
       1,
-      Math.ceil((recent[0] + WINDOW_MS - now) / 1000)
+      Math.ceil((recent[0] + BURST_WINDOW_MS - now) / 1000)
     );
     throw new RateLimitError(retryAfter);
   }
@@ -59,7 +91,7 @@ function checkLocalLimit(key: string) {
   localWindowLog.set(key, recent);
 }
 
-// Distributed Upstash Redis rate limiter (falls back cleanly to in-memory for local dev)
+// Distributed Upstash Redis burst limiter (8 req / min, falls back to in-memory)
 export async function assertRateLimit(key: string): Promise<void> {
   const limiter = getUpstashLimiter();
   if (!limiter) {
@@ -75,10 +107,73 @@ export async function assertRateLimit(key: string): Promise<void> {
     }
   } catch (err) {
     if (err instanceof RateLimitError) throw err;
-    // Fail open to local limiter if Redis is temporarily unreachable
     logger.warn("Upstash rate limit unavailable, using local fallback", {
       error: err,
     });
     checkLocalLimit(key);
   }
+}
+
+export async function getDailyUsage(userId: string): Promise<DailyUsage> {
+  const key = getUtcDayKey(userId);
+  const resetInSeconds = secondsUntilUtcMidnight();
+  const redis = getUpstashRedis();
+  let used = localDailyCounts.get(key) ?? 0;
+
+  if (redis) {
+    try {
+      const raw = await redis.get<number>(key);
+      used = typeof raw === "number" ? raw : Number(raw ?? 0) || 0;
+    } catch (err) {
+      logger.warn("Upstash daily usage read failed, using local fallback", {
+        error: err,
+      });
+    }
+  }
+
+  return {
+    used,
+    limit: DAILY_MESSAGE_LIMIT,
+    remaining: Math.max(0, DAILY_MESSAGE_LIMIT - used),
+    resetInSeconds,
+  };
+}
+
+export async function consumeDailyQuota(userId: string): Promise<DailyUsage> {
+  const key = getUtcDayKey(userId);
+  const resetInSeconds = secondsUntilUtcMidnight();
+  const redis = getUpstashRedis();
+  let used: number;
+
+  if (redis) {
+    try {
+      used = await redis.incr(key);
+      if (used === 1) {
+        await redis.expire(key, resetInSeconds + 60);
+      }
+    } catch (err) {
+      logger.warn("Upstash daily quota failed, using local fallback", {
+        error: err,
+      });
+      used = (localDailyCounts.get(key) ?? 0) + 1;
+      localDailyCounts.set(key, used);
+    }
+  } else {
+    used = (localDailyCounts.get(key) ?? 0) + 1;
+    localDailyCounts.set(key, used);
+  }
+
+  if (used > DAILY_MESSAGE_LIMIT) {
+    throw new RateLimitError(
+      resetInSeconds,
+      `Daily limit reached (${DAILY_MESSAGE_LIMIT} messages/day). Please try again tomorrow.`
+    );
+  }
+
+  return {
+    used,
+    limit: DAILY_MESSAGE_LIMIT,
+    remaining: Math.max(0, DAILY_MESSAGE_LIMIT - used),
+    resetInSeconds,
+  };
 }

@@ -15,7 +15,7 @@ import {
 } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { applySlidingWindow } from "@/lib/rag";
-import { assertRateLimit } from "@/lib/rateLimit";
+import { assertRateLimit, consumeDailyQuota } from "@/lib/rateLimit";
 import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
 import { FREEAI_MODELS, type AgentStep } from "@/types/chat";
 
@@ -98,6 +98,7 @@ export async function POST(req: NextRequest) {
 
     const userId = session.user.id;
     await assertRateLimit(userId);
+    const usage = await consumeDailyQuota(userId);
 
     const env = getServerEnv();
     const rawBody = await req.json().catch(() => null);
@@ -238,6 +239,8 @@ export async function POST(req: NextRequest) {
     const headers: Record<string, string> = {
       "Content-Type": "application/x-ndjson; charset=utf-8",
       "Cache-Control": "no-cache, no-transform",
+      "X-Daily-Remaining": String(usage.remaining),
+      "X-Daily-Limit": String(usage.limit),
     };
     if (activeChatId) headers["X-Chat-Id"] = activeChatId;
 

@@ -36,6 +36,7 @@ interface ChatComposerProps {
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   onStop: () => void;
   onOpenDocuments?: () => void;
+  dailyUsage?: { remaining: number; limit: number } | null;
 }
 
 export function ChatComposer({
@@ -51,6 +52,7 @@ export function ChatComposer({
   onKeyDown,
   onStop,
   onOpenDocuments,
+  dailyUsage,
 }: ChatComposerProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export function ChatComposer({
         />
 
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="flex items-center gap-2">
             {onOpenDocuments && (
               <button
                 type="button"
@@ -97,6 +99,18 @@ export function ChatComposer({
               >
                 <PaperclipIcon className="size-4" />
               </button>
+            )}
+            {dailyUsage && (
+              <span
+                title="Daily demo message quota"
+                className={`text-[11px] tabular-nums ${
+                  dailyUsage.remaining <= 5
+                    ? "text-amber-300/90"
+                    : "text-[#8e8e8e]"
+                }`}
+              >
+                {dailyUsage.remaining}/{dailyUsage.limit} left today
+              </span>
             )}
           </div>
 

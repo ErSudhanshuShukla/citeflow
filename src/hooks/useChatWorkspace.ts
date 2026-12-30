@@ -23,6 +23,10 @@ export function useChatWorkspace(userId?: string) {
   const [chatsLoaded, setChatsLoaded] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [dailyUsage, setDailyUsage] = useState<{
+    remaining: number;
+    limit: number;
+  } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
 
@@ -52,6 +56,18 @@ export function useChatWorkspace(userId?: string) {
       .finally(() => {
         if (!cancelled) setChatsLoaded(true);
       });
+    fetch("/api/usage")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { remaining?: number; limit?: number } | null) => {
+        if (
+          !cancelled &&
+          typeof data?.remaining === "number" &&
+          typeof data?.limit === "number"
+        ) {
+          setDailyUsage({ remaining: data.remaining, limit: data.limit });
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -265,6 +281,15 @@ export function useChatWorkspace(userId?: string) {
         setActiveChatId(returnedChatId);
       }
 
+      const remainingHeader = res.headers.get("X-Daily-Remaining");
+      const limitHeader = res.headers.get("X-Daily-Limit");
+      if (remainingHeader !== null && limitHeader !== null) {
+        setDailyUsage({
+          remaining: Number(remainingHeader),
+          limit: Number(limitHeader),
+        });
+      }
+
       if (!res.body) throw new Error("No response stream received.");
 
       const reader = res.body.getReader();
@@ -365,6 +390,7 @@ export function useChatWorkspace(userId?: string) {
     chatsLoading: chatsLoading || (Boolean(userId) && !chatsLoaded),
     loadingChat,
     activeChatId,
+    dailyUsage,
     fetchChats,
     stopStream,
     resetChat,
