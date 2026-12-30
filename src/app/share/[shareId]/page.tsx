@@ -17,12 +17,16 @@ async function SharedChatContent({
 }) {
   const { shareId } = await params;
 
-  await connectDB();
-
-  // Only expose safe public fields — never select or return userId/email
-  const chat = await Chat.findOne({ shareId, isShared: true })
-    .select("title model messages updatedAt")
-    .lean();
+  // Skip DB connection/query entirely for malformed share tokens
+  const isValidToken = /^[A-Za-z0-9_-]{8,32}$/.test(shareId);
+  let chat = null;
+  if (isValidToken) {
+    await connectDB();
+    // Only expose safe public fields — never select or return userId/email
+    chat = await Chat.findOne({ shareId, isShared: true })
+      .select("title model messages updatedAt")
+      .lean();
+  }
 
   if (!chat) {
     return (

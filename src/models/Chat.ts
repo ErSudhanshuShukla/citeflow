@@ -51,8 +51,6 @@ const chatSchema = new Schema(
     },
     shareId: {
       type: String,
-      unique: true,
-      sparse: true,
     },
   },
   { timestamps: true }
@@ -60,6 +58,21 @@ const chatSchema = new Schema(
 
 // Compound index speeds up the sidebar query: pinned first, then newest updated
 chatSchema.index({ userId: 1, isPinned: -1, updatedAt: -1 });
+
+// Partial unique index keeps public share lookups tiny & instant (only indexes active links)
+chatSchema.index(
+  { shareId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isShared: true, shareId: { $type: "string" } },
+  }
+);
+
+// Partial index speeds up querying a user's actively shared chats
+chatSchema.index(
+  { userId: 1, updatedAt: -1 },
+  { partialFilterExpression: { isShared: true } }
+);
 
 export type IChat = InferSchemaType<typeof chatSchema>;
 

@@ -1,34 +1,19 @@
-import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
 import {
   BadRequestError,
   NotFoundError,
-  UnauthorizedError,
   handleApiError,
 } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import {
+  requireValidChatContext,
+  type ChatRouteContext,
+} from "@/lib/routeAuth";
 import { parseOrThrow, updateChatSchema } from "@/lib/validators";
 import Chat from "@/models/Chat";
 
-type RouteContext = {
-  params: Promise<{ id: string }>;
-};
-
-async function requireValidChatContext(context: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) throw new UnauthorizedError();
-
-  const { id } = await context.params;
-  if (!mongoose.isValidObjectId(id)) {
-    throw new BadRequestError("Invalid chat ID.");
-  }
-
-  return { userId: session.user.id, id };
-}
-
 // GET /api/chats/[id] — Fetch a single conversation with all messages
-export async function GET(_req: NextRequest, context: RouteContext) {
+export async function GET(_req: NextRequest, context: ChatRouteContext) {
   try {
     const { userId, id } = await requireValidChatContext(context);
     await connectDB();
@@ -57,11 +42,14 @@ export async function GET(_req: NextRequest, context: RouteContext) {
 }
 
 // PATCH /api/chats/[id] — Rename or pin/unpin an existing chat owned by the user
-export async function PATCH(req: NextRequest, context: RouteContext) {
+export async function PATCH(req: NextRequest, context: ChatRouteContext) {
   try {
     const { userId, id } = await requireValidChatContext(context);
     const rawBody = await req.json().catch(() => null);
     const payload = parseOrThrow(updateChatSchema, rawBody);
+    if (payload.title === undefined && payload.isPinned === undefined) {
+      throw new BadRequestError("Nothing to update.");
+    }
 
     const updates: { title?: string; isPinned?: boolean } = {};
     if (payload.title !== undefined) updates.title = payload.title.slice(0, 100);
@@ -95,7 +83,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 }
 
 // DELETE /api/chats/[id] — Delete a chat owned by the user
-export async function DELETE(_req: NextRequest, context: RouteContext) {
+export async function DELETE(_req: NextRequest, context: ChatRouteContext) {
   try {
     const { userId, id } = await requireValidChatContext(context);
     await connectDB();

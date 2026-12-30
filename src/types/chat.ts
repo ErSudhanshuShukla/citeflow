@@ -16,6 +16,7 @@ export interface ChatSummary {
   isPinned: boolean;
   isShared: boolean;
   shareId?: string | null;
+  messageCount?: number;
 }
 
 // Full conversation payload returned when opening a saved chat

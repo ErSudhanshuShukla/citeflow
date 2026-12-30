@@ -1,41 +1,22 @@
 import crypto from "crypto";
-import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
-import {
-  BadRequestError,
-  NotFoundError,
-  UnauthorizedError,
-  handleApiError,
-} from "@/lib/errors";
+import { NotFoundError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import {
+  requireValidChatContext,
+  type ChatRouteContext,
+} from "@/lib/routeAuth";
 import Chat from "@/models/Chat";
 
-type RouteContext = {
-  params: Promise<{ id: string }>;
-};
-
-async function requireValidShareContext(context: RouteContext) {
-  const session = await auth();
-  if (!session?.user?.id) throw new UnauthorizedError();
-
-  const { id } = await context.params;
-  if (!mongoose.isValidObjectId(id)) {
-    throw new BadRequestError("Invalid chat ID.");
-  }
-
-  return { userId: session.user.id, id };
-}
-
 // POST /api/chats/[id]/share — Enable public read-only sharing
-export async function POST(_req: NextRequest, context: RouteContext) {
+export async function POST(_req: NextRequest, context: ChatRouteContext) {
   try {
-    const { userId, id } = await requireValidShareContext(context);
+    const { userId, id } = await requireValidChatContext(context);
     await connectDB();
 
-    const chat = await Chat.findOne({ _id: id, userId }).select(
-      "_id isShared shareId"
-    );
+    const chat = await Chat.findOne({ _id: id, userId })
+      .select("_id isShared shareId")
+      .lean();
     if (!chat) throw new NotFoundError("Chat not found.");
 
     const shareId =
@@ -43,9 +24,12 @@ export async function POST(_req: NextRequest, context: RouteContext) {
         ? chat.shareId
         : crypto.randomBytes(9).toString("base64url");
 
-    chat.isShared = true;
-    chat.shareId = shareId;
-    await chat.save();
+    // Preserve updatedAt so sharing an older chat does not reorder Recents
+    await Chat.updateOne(
+      { _id: chat._id, userId },
+      { $set: { isShared: true, shareId } },
+      { timestamps: false }
+    );
 
     return NextResponse.json({ shareId, shareUrl: `/share/${shareId}` });
   } catch (err) {
@@ -54,15 +38,15 @@ export async function POST(_req: NextRequest, context: RouteContext) {
 }
 
 // DELETE /api/chats/[id]/share — Revoke the public share link immediately
-export async function DELETE(_req: NextRequest, context: RouteContext) {
+export async function DELETE(_req: NextRequest, context: ChatRouteContext) {
   try {
-    const { userId, id } = await requireValidShareContext(context);
+    const { userId, id } = await requireValidChatContext(context);
     await connectDB();
 
     const updated = await Chat.findOneAndUpdate(
       { _id: id, userId },
       { $set: { isShared: false }, $unset: { shareId: "" } },
-      { new: true }
+      { new: true, timestamps: false }
     );
     if (!updated) throw new NotFoundError("Chat not found.");
 

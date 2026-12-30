@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { UnauthorizedError, handleApiError } from "@/lib/errors";
@@ -5,18 +6,48 @@ import { connectDB } from "@/lib/mongodb";
 import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
 
-// GET /api/chats — Lightweight sidebar list (omits full messages payload)
+interface SidebarChatProjection {
+  _id: mongoose.Types.ObjectId;
+  title: string;
+  model: string;
+  updatedAt: Date;
+  isPinned: boolean;
+  isShared: boolean;
+  shareId: string | null;
+  messageCount: number;
+}
+
+// GET /api/chats — Fast indexed aggregation pipeline for sidebar metadata
+// Uses { userId: 1, isPinned: -1, updatedAt: -1 } and never transfers message bodies.
 export async function GET() {
   try {
     const session = await auth();
     if (!session?.user?.id) throw new UnauthorizedError();
 
     await connectDB();
-    const chats = await Chat.find({ userId: session.user.id })
-      .select("_id title model updatedAt isPinned isShared shareId")
-      .sort({ isPinned: -1, updatedAt: -1 })
-      .limit(50)
-      .lean();
+
+    const chats = await Chat.aggregate<SidebarChatProjection>([
+      { $match: { userId: new mongoose.Types.ObjectId(session.user.id) } },
+      { $sort: { isPinned: -1, updatedAt: -1 } },
+      { $limit: 50 },
+      {
+        $project: {
+          title: 1,
+          model: 1,
+          updatedAt: 1,
+          isPinned: { $ifNull: ["$isPinned", false] },
+          isShared: { $ifNull: ["$isShared", false] },
+          shareId: {
+            $cond: [
+              { $eq: ["$isShared", true] },
+              { $ifNull: ["$shareId", null] },
+              null,
+            ],
+          },
+          messageCount: { $size: { $ifNull: ["$messages", []] } },
+        },
+      },
+    ]);
 
     return NextResponse.json({
       chats: chats.map((chat) => ({
@@ -24,9 +55,10 @@ export async function GET() {
         title: chat.title,
         model: chat.model,
         updatedAt: chat.updatedAt.toISOString(),
-        isPinned: Boolean(chat.isPinned),
-        isShared: Boolean(chat.isShared),
-        shareId: chat.isShared ? (chat.shareId ?? null) : null,
+        isPinned: chat.isPinned,
+        isShared: chat.isShared,
+        shareId: chat.shareId,
+        messageCount: chat.messageCount,
       })),
     });
   } catch (err) {
@@ -63,6 +95,7 @@ export async function POST(req: NextRequest) {
           isPinned: false,
           isShared: false,
           shareId: null,
+          messageCount: 0,
         },
       },
       { status: 201 }

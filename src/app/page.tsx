@@ -72,6 +72,12 @@ export default function HomePage() {
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   async function handleShareChat(targetId: string) {
     try {
       const url = await chat.shareChat(targetId);
