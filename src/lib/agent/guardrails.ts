@@ -1,4 +1,9 @@
-// Lightweight, deterministic input/output guardrails for CiteFlow (<1ms, zero extra LLM calls).
+/**
+ * Deterministic Input & Output Guardrails (<1ms, zero extra LLM calls):
+ * - Input: blocks prompt-injection / secret-extraction / jailbreak prompts
+ *   and redacts accidental PII or API keys before reaching tools or the LLM.
+ * - Output: masks accidental secret or connection-URI leaks during streaming.
+ */
 
 export interface InputGuardResult {
   allowed: boolean;

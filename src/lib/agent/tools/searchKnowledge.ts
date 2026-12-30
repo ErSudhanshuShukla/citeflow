@@ -1,0 +1,70 @@
+import { traceable } from "langsmith/traceable";
+import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
+import { connectDB } from "@/lib/mongodb";
+import { retrieveTopChunks, type RetrievedChunk } from "@/lib/rag";
+import KnowledgeDoc from "@/models/Document";
+
+const KNOWLEDGE_QUERY_PATTERN =
+  /\b(notes?|pdf|document|doc|uploaded|knowledge|file|source|resume|syllabus|according to|from my|mere notes|summarize|explain)\b/i;
+
+export function isExplicitKnowledgeQuery(query: string): boolean {
+  return KNOWLEDGE_QUERY_PATTERN.test(query);
+}
+
+/**
+ * LangSmith-traced Hybrid RAG retriever over the signed-in user's MongoDB KnowledgeDocs.
+ * Uses BM25 + TF-IDF Cosine similarity fused with RRF and lightweight reranking.
+ */
+export const runKnowledgeSearch = traceable(
+  async (query: string, userId: string): Promise<RetrievedChunk[]> => {
+    await connectDB();
+    const docs = await KnowledgeDoc.find({ userId })
+      .select("_id title chunks")
+      .limit(30)
+      .lean();
+
+    if (docs.length === 0) return [];
+
+    return retrieveTopChunks(
+      query,
+      docs.map((d) => ({
+        id: d._id.toString(),
+        title: d.title,
+        chunks: d.chunks,
+      }))
+    );
+  },
+  { name: "tool:search_knowledge", run_type: "retriever" }
+);
+
+/**
+ * Knowledge Search Tool — retrieves citation-backed passages from user PDFs and notes.
+ * Skipped automatically in Temporary Chat mode so no personal docs are queried.
+ */
+export const knowledgeSearchTool: AgentTool = {
+  name: "search_knowledge",
+  label: "Searching Knowledge",
+  description: "Hybrid BM25 + Cosine RAG search over user notes and PDFs.",
+  shouldRun: (ctx) => !ctx.temporary && ctx.query.trim().length > 2,
+  execute: async (ctx: ToolContext): Promise<ToolResult | null> => {
+    const chunks = await runKnowledgeSearch(ctx.query, ctx.userId);
+    if (chunks.length === 0) {
+      return {
+        name: "search_knowledge",
+        label: "Searched Knowledge",
+        detail: "No matching notes",
+        contextBlock: "",
+        chunks: [],
+      };
+    }
+
+    const uniqueDocs = new Set(chunks.map((c) => c.docTitle)).size;
+    return {
+      name: "search_knowledge",
+      label: "Searched Knowledge",
+      detail: `Found ${chunks.length} passage${chunks.length === 1 ? "" : "s"} in ${uniqueDocs} source${uniqueDocs === 1 ? "" : "s"}`,
+      contextBlock: "",
+      chunks,
+    };
+  },
+};

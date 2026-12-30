@@ -5,7 +5,7 @@ import {
   extractTimezone,
   extractWebSearchQuery,
   formatTimeInZone,
-} from "@/lib/agent/webTools";
+} from "@/lib/agent/helpers/web";
 
 describe("webTools helpers", () => {
   it("extracts and formats timezones", () => {

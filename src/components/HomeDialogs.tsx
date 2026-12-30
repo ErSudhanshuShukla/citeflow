@@ -1,0 +1,159 @@
+"use client";
+
+import { signOut } from "next-auth/react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { DocumentsModal } from "@/components/DocumentsModal";
+import { SearchChatsModal } from "@/components/SearchChatsModal";
+import { SharedLinksModal } from "@/components/SharedLinksModal";
+import type { ChatSummary } from "@/types/chat";
+
+interface HomeDialogsProps {
+  isSignedIn: boolean;
+  userEmail?: string | null;
+  chats: ChatSummary[];
+  searchOpen: boolean;
+  sharedLinksOpen: boolean;
+  docsOpen: boolean;
+  docsResetKey: number;
+  pendingDeleteChat: ChatSummary | null;
+  deletingChat: boolean;
+  clearAllOpen: boolean;
+  clearingAll: boolean;
+  logoutOpen: boolean;
+  loggingOut: boolean;
+  onCloseSearch: () => void;
+  onCloseSharedLinks: () => void;
+  onCloseDocs: () => void;
+  onSelectChat: (chatId: string) => void;
+  onNewChat: () => void;
+  onRevokeShare: (chatId: string) => Promise<void>;
+  onRevokeAllShares: () => Promise<void>;
+  onCancelDeleteChat: () => void;
+  onConfirmDeleteChat: () => void;
+  onCancelClearAll: () => void;
+  onConfirmClearAll: () => void;
+  onCancelLogout: () => void;
+  onStartLogout: () => void;
+  onToast: (message: string) => void;
+}
+
+// Groups all workspace modals & confirmation dialogs so page.tsx stays lean and readable
+export function HomeDialogs({
+  isSignedIn,
+  userEmail,
+  chats,
+  searchOpen,
+  sharedLinksOpen,
+  docsOpen,
+  docsResetKey,
+  pendingDeleteChat,
+  deletingChat,
+  clearAllOpen,
+  clearingAll,
+  logoutOpen,
+  loggingOut,
+  onCloseSearch,
+  onCloseSharedLinks,
+  onCloseDocs,
+  onSelectChat,
+  onNewChat,
+  onRevokeShare,
+  onRevokeAllShares,
+  onCancelDeleteChat,
+  onConfirmDeleteChat,
+  onCancelClearAll,
+  onConfirmClearAll,
+  onCancelLogout,
+  onStartLogout,
+  onToast,
+}: HomeDialogsProps) {
+  return (
+    <>
+      {isSignedIn && (
+        <>
+          <SearchChatsModal
+            key={String(searchOpen)}
+            open={searchOpen}
+            chats={chats}
+            onClose={onCloseSearch}
+            onSelectChat={onSelectChat}
+            onNewChat={onNewChat}
+          />
+          <SharedLinksModal
+            open={sharedLinksOpen}
+            chats={chats}
+            onClose={onCloseSharedLinks}
+            onRevokeShare={async (id) => {
+              await onRevokeShare(id);
+              onToast("Share link revoked");
+            }}
+            onRevokeAll={async () => {
+              await onRevokeAllShares();
+              onToast("All share links revoked");
+            }}
+          />
+          <DocumentsModal
+            key={docsResetKey}
+            open={docsOpen}
+            onClose={onCloseDocs}
+            onToast={onToast}
+          />
+        </>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteChat)}
+        title="Delete chat?"
+        description={
+          <>
+            This will permanently delete{" "}
+            <span className="font-medium text-white">
+              &ldquo;{pendingDeleteChat?.title}&rdquo;
+            </span>
+            . This action cannot be undone.
+          </>
+        }
+        confirmLabel="Delete"
+        loadingLabel="Deleting..."
+        variant="danger"
+        loading={deletingChat}
+        onCancel={onCancelDeleteChat}
+        onConfirm={onConfirmDeleteChat}
+      />
+
+      <ConfirmDialog
+        open={clearAllOpen}
+        title="Clear all data?"
+        description="This will permanently delete all of your saved chats, shared links, and uploaded Knowledge documents. This action cannot be undone."
+        confirmLabel="Clear all data"
+        loadingLabel="Clearing..."
+        variant="danger"
+        loading={clearingAll}
+        onCancel={onCancelClearAll}
+        onConfirm={onConfirmClearAll}
+      />
+
+      <ConfirmDialog
+        open={logoutOpen}
+        title="Log out?"
+        description={
+          <>
+            Are you sure you want to log out of{" "}
+            <span className="font-medium text-white">
+              {userEmail || "CiteFlow"}
+            </span>
+            ?
+          </>
+        }
+        confirmLabel="Log out"
+        loadingLabel="Logging out..."
+        loading={loggingOut}
+        onCancel={onCancelLogout}
+        onConfirm={() => {
+          onStartLogout();
+          signOut({ redirectTo: "/" });
+        }}
+      />
+    </>
+  );
+}

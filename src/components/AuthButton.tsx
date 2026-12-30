@@ -115,7 +115,7 @@ export function AuthButton({
                   className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
                 >
                   <TrashIcon className="h-4 w-4" />
-                  <span>Clear all chats</span>
+                  <span>Clear all data</span>
                 </button>
               )}
 

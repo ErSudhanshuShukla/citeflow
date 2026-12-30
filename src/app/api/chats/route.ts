@@ -5,6 +5,7 @@ import { UnauthorizedError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
+import KnowledgeDoc from "@/models/Document";
 
 interface SidebarChatProjection {
   _id: mongoose.Types.ObjectId;
@@ -105,16 +106,26 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// DELETE /api/chats — Permanently delete all chats owned by the signed-in user
-export async function DELETE() {
+// DELETE /api/chats — Delete all chats (+ shared links) owned by the signed-in user.
+// Pass ?includeDocs=true to also delete uploaded Knowledge documents.
+export async function DELETE(req: NextRequest) {
   try {
     const session = await auth();
     if (!session?.user?.id) throw new UnauthorizedError();
 
-    await connectDB();
-    const result = await Chat.deleteMany({ userId: session.user.id });
+    const includeDocs =
+      req.nextUrl.searchParams.get("includeDocs") === "true";
 
-    return NextResponse.json({ deletedCount: result.deletedCount });
+    await connectDB();
+    const chatResult = await Chat.deleteMany({ userId: session.user.id });
+    const docsResult = includeDocs
+      ? await KnowledgeDoc.deleteMany({ userId: session.user.id })
+      : null;
+
+    return NextResponse.json({
+      deletedCount: chatResult.deletedCount,
+      deletedDocsCount: docsResult?.deletedCount ?? 0,
+    });
   } catch (err) {
     return handleApiError(err, { route: "DELETE /api/chats" });
   }

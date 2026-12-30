@@ -1,3 +1,9 @@
+/**
+ * Tiered Rate Limiting & Demo Quotas (Upstash Redis with in-memory fallback):
+ * - Burst limit: 8 requests / minute per user
+ * - Daily quota: 25 messages / UTC day per user
+ * - Document cap: 5 saved Knowledge docs per user
+ */
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { AppError } from "@/lib/errors";

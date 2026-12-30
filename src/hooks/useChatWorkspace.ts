@@ -229,11 +229,12 @@ export function useChatWorkspace(userId?: string) {
     if (activeChatId === chatId) resetChat();
   }
 
-  async function clearAllChats() {
-    const res = await fetch("/api/chats", { method: "DELETE" });
+  async function clearAllChats(includeDocs = false) {
+    const url = includeDocs ? "/api/chats?includeDocs=true" : "/api/chats";
+    const res = await fetch(url, { method: "DELETE" });
     if (!res.ok) {
       const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(data.error || "Failed to clear chat history.");
+      throw new Error(data.error || "Failed to clear user data.");
     }
     setChats([]);
     resetChat();

@@ -32,11 +32,14 @@ a {
   touch-action: manipulation;
 }
 
-/* Subtle thin scrollbar + silky touch scrolling */
+/* Subtle thin scrollbar + stable gutter (zero layout shift on scroll) */
 .scrollbar-thin {
   scroll-behavior: smooth;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
 .scrollbar-thin::-webkit-scrollbar {
@@ -55,6 +58,12 @@ a {
 
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.26);
+}
+
+.scrollbar-thin::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
 }
 
 /* Shared smooth easing for sidebar open/close and interactive controls */

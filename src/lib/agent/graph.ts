@@ -1,3 +1,11 @@
+/**
+ * CiteFlow LangGraph Agent Pipeline:
+ *   START -> input_guard -> (blocked ? END : router) -> execute_tools
+ *         -> grade_knowledge (Corrective RAG retry) -> prepare_prompt -> END
+ *
+ * All nodes and tools emit live `AgentStep` events for the UI and are
+ * traced via LangSmith when `LANGSMITH_TRACING=true` is configured.
+ */
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { traceable } from "langsmith/traceable";
 import { runInputGuard } from "@/lib/agent/guardrails";

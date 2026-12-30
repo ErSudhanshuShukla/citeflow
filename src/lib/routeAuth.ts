@@ -6,14 +6,14 @@ export type ChatRouteContext = {
   params: Promise<{ id: string }>;
 };
 
-// Shared guard for /api/chats/[id] routes: ensures authenticated user & valid ObjectId
+// Shared guard for /api/chats/[id] & /api/documents/[id]: checks auth & ObjectId format
 export async function requireValidChatContext(context: ChatRouteContext) {
   const session = await auth();
   if (!session?.user?.id) throw new UnauthorizedError();
 
   const { id } = await context.params;
   if (!mongoose.isValidObjectId(id)) {
-    throw new BadRequestError("Invalid chat ID.");
+    throw new BadRequestError("Invalid ID.");
   }
 
   return { userId: session.user.id, id };

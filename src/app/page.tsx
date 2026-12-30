@@ -1,21 +1,11 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type SubmitEvent,
-  type KeyboardEvent,
-} from "react";
-import { signOut, useSession } from "next-auth/react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
+import { useSession } from "next-auth/react";
 import { ChatComposer } from "@/components/ChatComposer";
 import { ChatHeader } from "@/components/ChatHeader";
 import { ChatMessages } from "@/components/ChatMessages";
-import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { DocumentsModal } from "@/components/DocumentsModal";
-import { SearchChatsModal } from "@/components/SearchChatsModal";
-import { SharedLinksModal } from "@/components/SharedLinksModal";
+import { HomeDialogs } from "@/components/HomeDialogs";
 import { Sidebar } from "@/components/Sidebar";
 import { CheckIcon } from "@/components/icons";
 import {
@@ -50,6 +40,7 @@ export default function HomePage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [docsResetKey, setDocsResetKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [pendingDeleteChat, setPendingDeleteChat] =
     useState<ChatSummary | null>(null);
@@ -190,11 +181,13 @@ export default function HomePage() {
     if (clearingAll) return;
     setClearingAll(true);
     try {
-      await chat.clearAllChats();
+      await chat.clearAllChats(true);
+      setDocsResetKey((prev) => prev + 1);
       refreshGreeting();
+      showToast("All chats, links, and documents cleared");
     } catch (err) {
       chat.setError(
-        err instanceof Error ? err.message : "Failed to clear chat history."
+        err instanceof Error ? err.message : "Failed to clear user data."
       );
     } finally {
       setClearingAll(false);
@@ -369,89 +362,34 @@ export default function HomePage() {
         )}
       </div>
 
-      {isSignedIn && (
-        <>
-          <SearchChatsModal
-            key={String(searchOpen)}
-            open={searchOpen}
-            chats={chat.chats}
-            onClose={() => setSearchOpen(false)}
-            onSelectChat={handleSelectChat}
-            onNewChat={handleNewChat}
-          />
-          <SharedLinksModal
-            open={sharedLinksOpen}
-            chats={chat.chats}
-            onClose={() => setSharedLinksOpen(false)}
-            onRevokeShare={async (id) => {
-              await chat.revokeShare(id);
-              showToast("Share link revoked");
-            }}
-            onRevokeAll={async () => {
-              await chat.revokeAllShares();
-              showToast("All share links revoked");
-            }}
-          />
-          <DocumentsModal
-            open={docsOpen}
-            onClose={() => setDocsOpen(false)}
-            onToast={showToast}
-          />
-        </>
-      )}
-
-      <ConfirmDialog
-        open={Boolean(pendingDeleteChat)}
-        title="Delete chat?"
-        description={
-          <>
-            This will permanently delete{" "}
-            <span className="font-medium text-white">
-              &ldquo;{pendingDeleteChat?.title}&rdquo;
-            </span>
-            . This action cannot be undone.
-          </>
-        }
-        confirmLabel="Delete"
-        loadingLabel="Deleting..."
-        variant="danger"
-        loading={deletingChat}
-        onCancel={() => setPendingDeleteChat(null)}
-        onConfirm={handleConfirmDelete}
-      />
-
-      <ConfirmDialog
-        open={clearAllOpen}
-        title="Clear all chats?"
-        description="This will permanently delete all of your saved conversations from the database. This action cannot be undone."
-        confirmLabel="Clear all"
-        loadingLabel="Clearing..."
-        variant="danger"
-        loading={clearingAll}
-        onCancel={() => setClearAllOpen(false)}
-        onConfirm={handleConfirmClearAll}
-      />
-
-      <ConfirmDialog
-        open={logoutOpen}
-        title="Log out?"
-        description={
-          <>
-            Are you sure you want to log out of{" "}
-            <span className="font-medium text-white">
-              {session?.user?.email || "CiteFlow"}
-            </span>
-            ?
-          </>
-        }
-        confirmLabel="Log out"
-        loadingLabel="Logging out..."
-        loading={loggingOut}
-        onCancel={() => setLogoutOpen(false)}
-        onConfirm={() => {
-          setLoggingOut(true);
-          signOut({ redirectTo: "/" });
-        }}
+      <HomeDialogs
+        isSignedIn={isSignedIn}
+        userEmail={session?.user?.email}
+        chats={chat.chats}
+        searchOpen={searchOpen}
+        sharedLinksOpen={sharedLinksOpen}
+        docsOpen={docsOpen}
+        docsResetKey={docsResetKey}
+        pendingDeleteChat={pendingDeleteChat}
+        deletingChat={deletingChat}
+        clearAllOpen={clearAllOpen}
+        clearingAll={clearingAll}
+        logoutOpen={logoutOpen}
+        loggingOut={loggingOut}
+        onCloseSearch={() => setSearchOpen(false)}
+        onCloseSharedLinks={() => setSharedLinksOpen(false)}
+        onCloseDocs={() => setDocsOpen(false)}
+        onSelectChat={handleSelectChat}
+        onNewChat={handleNewChat}
+        onRevokeShare={chat.revokeShare}
+        onRevokeAllShares={chat.revokeAllShares}
+        onCancelDeleteChat={() => setPendingDeleteChat(null)}
+        onConfirmDeleteChat={handleConfirmDelete}
+        onCancelClearAll={() => setClearAllOpen(false)}
+        onConfirmClearAll={handleConfirmClearAll}
+        onCancelLogout={() => setLogoutOpen(false)}
+        onStartLogout={() => setLoggingOut(true)}
+        onToast={showToast}
       />
       {/* Subtle floating toast feedback */}
       {toast && (
