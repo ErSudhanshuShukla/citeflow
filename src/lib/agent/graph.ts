@@ -1,0 +1,267 @@
+import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+import { traceable } from "langsmith/traceable";
+import {
+  TOOL_REGISTRY,
+  isExplicitKnowledgeQuery,
+  runKnowledgeSearch,
+  type ToolResult,
+} from "@/lib/agent/tools";
+import { logger } from "@/lib/logger";
+import { OWNER_SYSTEM_INFO, isOwnerQuery } from "@/lib/owner";
+import { buildRagSystemContext, type RetrievedChunk } from "@/lib/rag";
+import type { AgentStep, ChatMessage } from "@/types/chat";
+
+const DEFAULT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
+
+const AgentState = Annotation.Root({
+  messages: Annotation<ChatMessage[]>(),
+  query: Annotation<string>(),
+  userId: Annotation<string>(),
+  temporary: Annotation<boolean>(),
+  selectedTools: Annotation<string[]>({
+    reducer: (_, next) => next,
+    default: () => [],
+  }),
+  toolResults: Annotation<ToolResult[]>({
+    reducer: (_, next) => next,
+    default: () => [],
+  }),
+  ragChunks: Annotation<RetrievedChunk[]>({
+    reducer: (_, next) => next,
+    default: () => [],
+  }),
+  retriedRag: Annotation<boolean>({
+    reducer: (_, next) => next,
+    default: () => false,
+  }),
+  includeOwnerInfo: Annotation<boolean>({
+    reducer: (_, next) => next,
+    default: () => false,
+  }),
+  systemPrompt: Annotation<string>({
+    reducer: (_, next) => next,
+    default: () => DEFAULT_SYSTEM_PROMPT,
+  }),
+});
+
+export interface AgentRunInput {
+  messages: ChatMessage[];
+  userId: string;
+  temporary: boolean;
+  onStep?: (step: AgentStep) => void;
+}
+
+export interface AgentRunOutput {
+  systemPrompt: string;
+  ragChunks: RetrievedChunk[];
+  usedTools: string[];
+}
+
+// Broadens a weak query for a second RAG pass (Corrective RAG without extra LLM calls)
+function refineQuery(rawQuery: string): string {
+  return rawQuery
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(
+      /\b(what|where|when|which|who|how|why|can|could|tell|explain|summarize|from|my|notes?|pdf|document|file|about|please|give|show|is|are|was|were|the|and|for)\b/g,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export async function runCiteFlowAgent({
+  messages,
+  userId,
+  temporary,
+  onStep,
+}: AgentRunInput): Promise<AgentRunOutput> {
+  const emit = (step: AgentStep) => onStep?.(step);
+  const latestQuery = messages[messages.length - 1]?.content ?? "";
+
+  const graph = new StateGraph(AgentState)
+    .addNode("router", async (state) => {
+      emit({
+        id: "route",
+        label: "Analyzing request",
+        status: "running",
+      });
+
+      const ctx = {
+        query: state.query,
+        userId: state.userId,
+        temporary: state.temporary,
+      };
+      const includeOwnerInfo = isOwnerQuery(state.messages);
+      const selectedTools = TOOL_REGISTRY.filter((t) => t.shouldRun(ctx)).map(
+        (t) => t.name
+      );
+
+      const detailParts: string[] = [];
+      if (includeOwnerInfo) detailParts.push("Owner profile");
+      if (selectedTools.length > 0) {
+        detailParts.push(`${selectedTools.length} tool${selectedTools.length === 1 ? "" : "s"} selected`);
+      }
+
+      emit({
+        id: "route",
+        label: "Analyzed request",
+        detail: detailParts.length > 0 ? detailParts.join(" · ") : "Direct answer",
+        status: "done",
+      });
+
+      return { includeOwnerInfo, selectedTools };
+    })
+    .addNode("execute_tools", async (state) => {
+      const ctx = {
+        query: state.query,
+        userId: state.userId,
+        temporary: state.temporary,
+      };
+
+      const toolsToRun = TOOL_REGISTRY.filter((t) =>
+        state.selectedTools.includes(t.name)
+      );
+      if (toolsToRun.length === 0) return { toolResults: [], ragChunks: [] };
+
+      const results: ToolResult[] = [];
+      let ragChunks: RetrievedChunk[] = [];
+
+      await Promise.all(
+        toolsToRun.map(async (tool) => {
+          const stepId = `tool-${tool.name}`;
+          emit({
+            id: stepId,
+            label: tool.label,
+            status: "running",
+          });
+
+          try {
+            const res = await tool.execute(ctx);
+            if (!res) {
+              emit({ id: stepId, label: tool.label, status: "skipped" });
+              return;
+            }
+            results.push(res);
+            if (res.chunks && res.chunks.length > 0) {
+              ragChunks = res.chunks;
+            }
+            emit({
+              id: stepId,
+              label: res.label,
+              detail: res.detail,
+              status: "done",
+            });
+          } catch (err) {
+            logger.warn("Agent tool failed", { tool: tool.name, error: err });
+            emit({
+              id: stepId,
+              label: tool.label,
+              detail: "Skipped (unavailable)",
+              status: "error",
+            });
+          }
+        })
+      );
+
+      return { toolResults: results, ragChunks };
+    })
+    .addNode("grade_knowledge", async (state) => {
+      if (
+        state.temporary ||
+        state.retriedRag ||
+        !state.selectedTools.includes("search_knowledge")
+      ) {
+        return {};
+      }
+
+      // Only retry when user explicitly referenced notes/docs and first pass had no hits
+      if (state.ragChunks.length > 0 || !isExplicitKnowledgeQuery(state.query)) {
+        return {};
+      }
+
+      const refined = refineQuery(state.query);
+      if (!refined || refined === state.query.toLowerCase().trim()) {
+        return { retriedRag: true };
+      }
+
+      emit({
+        id: "rag-retry",
+        label: "Refining search query",
+        detail: refined,
+        status: "running",
+      });
+
+      try {
+        const retryChunks = await runKnowledgeSearch(refined, state.userId);
+        emit({
+          id: "rag-retry",
+          label: "Refined search query",
+          detail:
+            retryChunks.length > 0
+              ? `Found ${retryChunks.length} matching passage${retryChunks.length === 1 ? "" : "s"}`
+              : "No additional matches",
+          status: "done",
+        });
+        return { ragChunks: retryChunks, retriedRag: true };
+      } catch (err) {
+        logger.warn("RAG retry failed", { error: err });
+        emit({
+          id: "rag-retry",
+          label: "Refining search query",
+          status: "skipped",
+        });
+        return { retriedRag: true };
+      }
+    })
+    .addNode("prepare_prompt", async (state) => {
+      const blocks: string[] = [DEFAULT_SYSTEM_PROMPT];
+
+      if (state.includeOwnerInfo) {
+        blocks.push(OWNER_SYSTEM_INFO);
+      }
+
+      for (const toolResult of state.toolResults) {
+        if (toolResult.contextBlock) {
+          blocks.push(toolResult.contextBlock);
+        }
+      }
+
+      const ragBlock = buildRagSystemContext(state.ragChunks);
+      if (ragBlock) blocks.push(ragBlock);
+
+      return { systemPrompt: blocks.join("\n\n") };
+    })
+    .addEdge(START, "router")
+    .addEdge("router", "execute_tools")
+    .addEdge("execute_tools", "grade_knowledge")
+    .addEdge("grade_knowledge", "prepare_prompt")
+    .addEdge("prepare_prompt", END)
+    .compile();
+
+  const tracedInvoke = traceable(
+    async () =>
+      graph.invoke({
+        messages,
+        query: latestQuery,
+        userId,
+        temporary,
+      }),
+    {
+      name: "citeflow_agent",
+      run_type: "chain",
+      metadata: {
+        temporary,
+        messageCount: messages.length,
+      },
+    }
+  );
+
+  const finalState = await tracedInvoke();
+
+  return {
+    systemPrompt: finalState.systemPrompt,
+    ragChunks: finalState.ragChunks,
+    usedTools: finalState.toolResults.map((r) => r.name),
+  };
+}

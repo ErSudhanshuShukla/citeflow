@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { AgentSteps } from "@/components/AgentSteps";
 import { MarkdownMessage } from "@/components/MarkdownMessage";
 import type { ChatMessage } from "@/types/chat";
 
@@ -25,8 +26,11 @@ export const ChatMessages = memo(function ChatMessages({
             </div>
           </div>
         ) : (
-          <div key={index} className={`${rowClass} flex justify-start`}>
-            <MarkdownMessage content={msg.content} />
+          <div key={index} className={`${rowClass} flex flex-col items-start`}>
+            {msg.steps && msg.steps.length > 0 && (
+              <AgentSteps steps={msg.steps} />
+            )}
+            {msg.content && <MarkdownMessage content={msg.content} />}
           </div>
         )
       )}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FREEAI_MODELS,
+  type AgentStep,
   type ChatDetail,
   type ChatMessage,
   type ChatSummary,
@@ -268,28 +269,75 @@ export function useChatWorkspace(userId?: string) {
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
+      let buffer = "";
       let reply = "";
-      let started = false;
+      let steps: AgentStep[] = [];
+      let assistantMounted = false;
+
+      const upsertAssistant = () => {
+        const nextMsg: ChatMessage = {
+          role: "assistant",
+          content: reply,
+          steps: steps.length > 0 ? [...steps] : undefined,
+        };
+        if (!assistantMounted) {
+          assistantMounted = true;
+          setMessages((prev) => [...prev, nextMsg]);
+        } else {
+          setMessages((prev) => [...prev.slice(0, -1), nextMsg]);
+        }
+      };
+
+      const mergeStep = (incoming: AgentStep) => {
+        const idx = steps.findIndex((s) => s.id === incoming.id);
+        if (idx >= 0) {
+          steps = steps.map((s, i) => (i === idx ? incoming : s));
+        } else {
+          steps = [...steps, incoming];
+        }
+      };
 
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        const chunk = decoder.decode(value, { stream: true });
-        if (!chunk) continue;
+        buffer += decoder.decode(value, { stream: true });
 
-        reply += chunk;
-        if (!started) {
-          started = true;
-          setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
-        } else {
-          setMessages((prev) => [
-            ...prev.slice(0, -1),
-            { role: "assistant", content: reply },
-          ]);
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+
+          try {
+            const event = JSON.parse(line) as {
+              type: "meta" | "step" | "token" | "error";
+              chatId?: string;
+              step?: AgentStep;
+              text?: string;
+              error?: string;
+            };
+
+            if (event.type === "meta" && event.chatId && !temporaryMode) {
+              setActiveChatId(event.chatId);
+            } else if (event.type === "step" && event.step) {
+              mergeStep(event.step);
+              upsertAssistant();
+            } else if (event.type === "token" && event.text) {
+              reply += event.text;
+              upsertAssistant();
+            } else if (event.type === "error" && event.error) {
+              throw new Error(event.error);
+            }
+          } catch (parseErr) {
+            if (parseErr instanceof Error && !(parseErr instanceof SyntaxError)) {
+              throw parseErr;
+            }
+          }
         }
       }
 
-      if (!started && !reply) throw new Error("No reply received.");
+      if (!assistantMounted && !reply) throw new Error("No reply received.");
       if (!temporaryMode) fetchChats();
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {

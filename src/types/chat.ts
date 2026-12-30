@@ -2,9 +2,19 @@
 
 export type Role = "user" | "assistant" | "system";
 
+export type AgentStepStatus = "running" | "done" | "skipped" | "error";
+
+export interface AgentStep {
+  id: string;
+  label: string;
+  detail?: string;
+  status: AgentStepStatus;
+}
+
 export interface ChatMessage {
   role: Role;
   content: string;
+  steps?: AgentStep[];
 }
 
 // Lightweight shape returned for the sidebar list (omits full messages payload)

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { auth } from "@/auth";
+import { runCiteFlowAgent } from "@/lib/agent/graph";
 import {
   createTextStream,
   resolveOrCreateChat,
@@ -12,20 +13,18 @@ import {
   handleApiError,
 } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { OWNER_SYSTEM_INFO, isOwnerQuery } from "@/lib/owner";
-import {
-  applySlidingWindow,
-  buildRagSystemContext,
-  retrieveTopChunks,
-} from "@/lib/rag";
-import { connectDB } from "@/lib/mongodb";
+import { applySlidingWindow } from "@/lib/rag";
 import { assertRateLimit } from "@/lib/rateLimit";
 import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
-import KnowledgeDoc from "@/models/Document";
-import { FREEAI_MODELS } from "@/types/chat";
+import { FREEAI_MODELS, type AgentStep } from "@/types/chat";
 
-const DEFAULT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+type StreamEvent =
+  | { type: "meta"; chatId?: string; model?: string }
+  | { type: "step"; step: AgentStep }
+  | { type: "token"; text: string }
+  | { type: "error"; error: string };
 
 // Try the requested model first, then fall back to the other free models on transient failures
 async function fetchUpstreamWithFallback({
@@ -88,7 +87,7 @@ async function fetchUpstreamWithFallback({
   );
 }
 
-// Server-only chat endpoint (keeps FREEAI_API_KEY and system prompt off the client)
+// Server-only chat endpoint: runs LangGraph agent + LangSmith tracing and streams NDJSON events
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
@@ -107,37 +106,6 @@ export async function POST(req: NextRequest) {
     const latestMessage = body.messages[body.messages.length - 1];
     const contextMessages = applySlidingWindow(body.messages);
 
-    let systemContent = isOwnerQuery(body.messages)
-      ? `${DEFAULT_SYSTEM_PROMPT}\n\n${OWNER_SYSTEM_INFO}`
-      : DEFAULT_SYSTEM_PROMPT;
-
-    // Retrieve top matching note/document chunks for citation-backed RAG answers
-    if (body.temporary !== true && latestMessage.role === "user") {
-      try {
-        await connectDB();
-        const docs = await KnowledgeDoc.find({ userId })
-          .select("_id title chunks")
-          .limit(30)
-          .lean();
-
-        const hits = retrieveTopChunks(
-          latestMessage.content,
-          docs.map((d) => ({
-            id: d._id.toString(),
-            title: d.title,
-            chunks: d.chunks,
-          }))
-        );
-
-        const ragBlock = buildRagSystemContext(hits);
-        if (ragBlock) {
-          systemContent = `${systemContent}\n\n${ragBlock}`;
-        }
-      } catch (ragErr) {
-        logger.warn("RAG retrieval skipped due to error", { error: ragErr });
-      }
-    }
-
     const activeChatId =
       body.temporary === true
         ? null
@@ -148,43 +116,112 @@ export async function POST(req: NextRequest) {
             latestMessage,
           });
 
-    const { response: upstream, usedModel } = await fetchUpstreamWithFallback({
-      baseUrl: env.FREEAI_BASE_URL,
-      apiKey: env.FREEAI_API_KEY,
-      preferredModel: model,
-      messages: [{ role: "system", content: systemContent }, ...contextMessages],
-      signal: req.signal,
-    });
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: StreamEvent) => {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        };
 
-    const headers: Record<string, string> = {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "X-Model-Used": usedModel,
-    };
-    if (activeChatId) headers["X-Chat-Id"] = activeChatId;
+        try {
+          if (activeChatId) send({ type: "meta", chatId: activeChatId });
 
-    const isSSE =
-      (upstream.headers.get("content-type") || "").includes(
-        "text/event-stream"
-      ) && Boolean(upstream.body);
+          // 1. Run LangGraph agent (router -> tools -> Corrective RAG retry -> prompt)
+          const agent = await runCiteFlowAgent({
+            messages: body.messages,
+            userId,
+            temporary: body.temporary === true,
+            onStep: (step) => send({ type: "step", step }),
+          });
 
-    if (!isSSE || !upstream.body) {
-      const data = await upstream.json();
-      const reply: string =
-        data?.choices?.[0]?.message?.content ?? "No reply received.";
-      if (activeChatId) await saveAssistantReply(activeChatId, userId, reply);
-      return new Response(reply, { headers });
-    }
+          // 2. Stream LLM response using existing fallback logic
+          send({
+            type: "step",
+            step: {
+              id: "generate",
+              label: "Writing answer",
+              status: "running",
+            },
+          });
 
-    const stream = createTextStream({
-      upstreamBody: upstream.body,
-      signal: req.signal,
-      onComplete: async (fullText) => {
-        if (activeChatId) {
-          await saveAssistantReply(activeChatId, userId, fullText);
+          const { response: upstream, usedModel } =
+            await fetchUpstreamWithFallback({
+              baseUrl: env.FREEAI_BASE_URL,
+              apiKey: env.FREEAI_API_KEY,
+              preferredModel: model,
+              messages: [
+                { role: "system", content: agent.systemPrompt },
+                ...contextMessages,
+              ],
+              signal: req.signal,
+            });
+
+          send({ type: "meta", model: usedModel });
+
+          const isSSE =
+            (upstream.headers.get("content-type") || "").includes(
+              "text/event-stream"
+            ) && Boolean(upstream.body);
+
+          if (!isSSE || !upstream.body) {
+            const data = await upstream.json();
+            const reply: string =
+              data?.choices?.[0]?.message?.content ?? "No reply received.";
+            send({ type: "token", text: reply });
+            if (activeChatId) {
+              await saveAssistantReply(activeChatId, userId, reply);
+            }
+          } else {
+            const textStream = createTextStream({
+              upstreamBody: upstream.body,
+              signal: req.signal,
+              onComplete: async (fullText) => {
+                if (activeChatId) {
+                  await saveAssistantReply(activeChatId, userId, fullText);
+                }
+              },
+            });
+
+            const reader = textStream.getReader();
+            const decoder = new TextDecoder();
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              const text = decoder.decode(value, { stream: true });
+              if (text) send({ type: "token", text });
+            }
+          }
+
+          send({
+            type: "step",
+            step: {
+              id: "generate",
+              label: "Wrote answer",
+              status: "done",
+            },
+          });
+        } catch (err) {
+          if (!req.signal.aborted) {
+            logger.error("Chat stream error", { error: err });
+            send({
+              type: "error",
+              error:
+                err instanceof ExternalServiceError
+                  ? "AI service is busy right now. Please try again."
+                  : "Something went wrong while generating the response.",
+            });
+          }
+        } finally {
+          controller.close();
         }
       },
     });
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+    };
+    if (activeChatId) headers["X-Chat-Id"] = activeChatId;
 
     return new Response(stream, { headers });
   } catch (err) {
