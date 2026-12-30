@@ -21,12 +21,16 @@ import {
   isAdminEmail,
 } from "@/lib/rateLimit";
 import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
-import { FREEAI_MODELS, type AgentStep } from "@/types/chat";
+import {
+  FREEAI_MODELS,
+  type AgentStep,
+  type SourceCitation,
+} from "@/types/chat";
 
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 
 type StreamEvent =
-  | { type: "meta"; chatId?: string; model?: string }
+  | { type: "meta"; chatId?: string; model?: string; sources?: SourceCitation[] }
   | { type: "step"; step: AgentStep }
   | { type: "token"; text: string }
   | { type: "error"; error: string };
@@ -159,6 +163,18 @@ export async function POST(req: NextRequest) {
           }
 
           const contextMessages = applySlidingWindow(agent.sanitizedMessages);
+
+          // Send matched RAG source snippets for clickable [1], [2] citation pills
+          if (agent.ragChunks.length > 0) {
+            send({
+              type: "meta",
+              sources: agent.ragChunks.map((chunk) => ({
+                number: chunk.sourceNumber,
+                title: chunk.docTitle,
+                snippet: chunk.text,
+              })),
+            });
+          }
 
           // 2. Stream LLM response using existing fallback logic
           send({

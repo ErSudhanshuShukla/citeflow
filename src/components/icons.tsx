@@ -185,6 +185,24 @@ export function SparkIcon({ className = "size-4.5" }: IconProps) {
   );
 }
 
+export function ArrowDownIcon({ className = "size-4" }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <polyline points="19 12 12 19 5 12" />
+    </svg>
+  );
+}
+
 export function ArrowUpIcon({ className = "h-4 w-4" }: IconProps) {
   return (
     <svg

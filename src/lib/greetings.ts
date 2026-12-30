@@ -1,8 +1,9 @@
-// Casual everyday prompts shown identically on mobile and desktop
+// Everyday + tool-powered starter prompts shown identically on mobile and desktop
 export const SUGGESTIONS = [
   "Summarize a topic simply",
-  "Help me write a message",
-  "Give me a quick idea",
+  "Convert 10 km to miles",
+  "GitHub stars for vercel/next.js",
+  "What time is it in Tokyo?",
 ];
 
 // Rotating casual subtitles displayed below the time-of-day heading

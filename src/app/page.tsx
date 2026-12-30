@@ -7,7 +7,7 @@ import { ChatHeader } from "@/components/ChatHeader";
 import { ChatMessages } from "@/components/ChatMessages";
 import { HomeDialogs } from "@/components/HomeDialogs";
 import { Sidebar } from "@/components/Sidebar";
-import { CheckIcon } from "@/components/icons";
+import { ArrowDownIcon, CheckIcon } from "@/components/icons";
 import {
   ConversationSkeleton,
   WorkspaceSkeleton,
@@ -52,6 +52,8 @@ export default function HomePage() {
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [showScrollDown, setShowScrollDown] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
 
   // Greeting state (updated after mount so "/" stays statically prerenderable)
   const [greetingBucket, setGreetingBucket] = useState<TimeBucket>("evening");
@@ -59,6 +61,7 @@ export default function HomePage() {
   const [subtitle, setSubtitle] = useState(GREETING_SUBTITLES[0]);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const mainScrollRef = useRef<HTMLElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -66,6 +69,17 @@ export default function HomePage() {
     setToast(message);
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     toastTimerRef.current = setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  useEffect(() => {
+    const syncOnline = () => setIsOffline(!navigator.onLine);
+    syncOnline();
+    window.addEventListener("online", syncOnline);
+    window.addEventListener("offline", syncOnline);
+    return () => {
+      window.removeEventListener("online", syncOnline);
+      window.removeEventListener("offline", syncOnline);
+    };
   }, []);
 
   useEffect(() => {
@@ -356,9 +370,22 @@ export default function HomePage() {
           />
         ) : (
           <>
-            <main className="scrollbar-thin flex-1 overflow-y-auto px-4 py-4">
+            <main
+              ref={mainScrollRef}
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                const distFromBottom =
+                  el.scrollHeight - el.scrollTop - el.clientHeight;
+                setShowScrollDown(distFromBottom > 160);
+              }}
+              className="scrollbar-thin relative flex-1 overflow-y-auto px-4 py-4"
+            >
               <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-                <ChatMessages messages={chat.messages} animate />
+                <ChatMessages
+                  messages={chat.messages}
+                  animate
+                  onEditMessage={chat.loading ? undefined : chat.editAndResend}
+                />
 
                 {chat.loading &&
                   chat.messages[chat.messages.length - 1]?.role !==
@@ -379,7 +406,29 @@ export default function HomePage() {
               </div>
             </main>
 
-            <footer className="shrink-0 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:bg-[#212121]">
+            <footer className="relative shrink-0 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:bg-[#212121]">
+              {showScrollDown && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+                  }
+                  aria-label="Scroll to latest message"
+                  title="Scroll to bottom"
+                  className="animate-fade-in absolute -top-11 left-1/2 z-20 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-white/15 bg-[#2a2a2a] text-[#e5e5e5] shadow-lg transition hover:bg-[#363636] active:scale-95"
+                >
+                  <ArrowDownIcon className="size-4" />
+                </button>
+              )}
+
+              {(isOffline || chat.dailyUsage?.remaining === 0) && (
+                <div className="mx-auto mb-2 max-w-3xl rounded-xl border border-amber-500/30 bg-amber-950/30 px-3.5 py-2 text-center text-xs text-amber-200">
+                  {isOffline
+                    ? "You're offline — check your internet connection."
+                    : "Daily message limit reached — resets tomorrow (UTC)."}
+                </div>
+              )}
+
               {composer}
               <p className="mt-2 hidden text-center text-[11px] text-[#8e8e8e] md:block">
                 CiteFlow can make mistakes. Check important info.

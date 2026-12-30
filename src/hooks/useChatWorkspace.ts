@@ -7,6 +7,7 @@ import {
   type ChatDetail,
   type ChatMessage,
   type ChatSummary,
+  type SourceCitation,
 } from "@/types/chat";
 
 // Owns live conversation streaming, active chat selection, and MongoDB history CRUD
@@ -250,13 +251,16 @@ export function useChatWorkspace(userId?: string) {
     resetChat();
   }
 
-  async function sendMessage(text: string) {
+  async function sendMessage(
+    text: string,
+    baseHistory?: ChatMessage[]
+  ) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
     setError(null);
     const updatedMessages: ChatMessage[] = [
-      ...messages,
+      ...(baseHistory ?? messages),
       { role: "user", content: trimmed },
     ];
     setMessages(updatedMessages);
@@ -312,6 +316,7 @@ export function useChatWorkspace(userId?: string) {
       let buffer = "";
       let reply = "";
       let steps: AgentStep[] = [];
+      let sources: SourceCitation[] | undefined;
       let assistantMounted = false;
 
       const upsertAssistant = () => {
@@ -319,6 +324,7 @@ export function useChatWorkspace(userId?: string) {
           role: "assistant",
           content: reply,
           steps: steps.length > 0 ? [...steps] : undefined,
+          sources,
         };
         if (!assistantMounted) {
           assistantMounted = true;
@@ -353,13 +359,20 @@ export function useChatWorkspace(userId?: string) {
             const event = JSON.parse(line) as {
               type: "meta" | "step" | "token" | "error";
               chatId?: string;
+              sources?: SourceCitation[];
               step?: AgentStep;
               text?: string;
               error?: string;
             };
 
-            if (event.type === "meta" && event.chatId && !temporaryMode) {
-              setActiveChatId(event.chatId);
+            if (event.type === "meta") {
+              if (event.chatId && !temporaryMode) {
+                setActiveChatId(event.chatId);
+              }
+              if (event.sources && event.sources.length > 0) {
+                sources = event.sources;
+                upsertAssistant();
+              }
             } else if (event.type === "step" && event.step) {
               mergeStep(event.step);
               upsertAssistant();
@@ -391,6 +404,18 @@ export function useChatWorkspace(userId?: string) {
     }
   }
 
+  const editAndResend = useCallback(
+    async (index: number, nextContent: string) => {
+      if (loading) return;
+      const trimmed = nextContent.trim();
+      if (!trimmed) return;
+      const priorMessages = messages.slice(0, index);
+      await sendMessage(trimmed, priorMessages);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [loading, messages, model, activeChatId, temporaryMode]
+  );
+
   return {
     messages,
     input,
@@ -419,5 +444,6 @@ export function useChatWorkspace(userId?: string) {
     deleteChat,
     clearAllChats,
     sendMessage,
+    editAndResend,
   };
 }

@@ -11,10 +11,17 @@ export interface AgentStep {
   status: AgentStepStatus;
 }
 
+export interface SourceCitation {
+  number: number;
+  title: string;
+  snippet: string;
+}
+
 export interface ChatMessage {
   role: Role;
   content: string;
   steps?: AgentStep[];
+  sources?: SourceCitation[];
 }
 
 // Lightweight shape returned for the sidebar list (omits full messages payload)

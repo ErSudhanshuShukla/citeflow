@@ -4,6 +4,7 @@ import { memo, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CheckIcon, CopyIcon } from "@/components/icons";
+import type { SourceCitation } from "@/types/chat";
 
 function CodeBlock({
   language,
@@ -55,12 +56,15 @@ function CodeBlock({
 
 export const MarkdownMessage = memo(function MarkdownMessage({
   content,
+  sources,
   showCopy = true,
 }: {
   content: string;
+  sources?: SourceCitation[];
   showCopy?: boolean;
 }) {
   const [copiedReply, setCopiedReply] = useState(false);
+  const [activeSource, setActiveSource] = useState<SourceCitation | null>(null);
 
   async function handleCopyReply() {
     try {
@@ -164,6 +168,46 @@ export const MarkdownMessage = memo(function MarkdownMessage({
       >
         {content}
       </ReactMarkdown>
+
+      {sources && sources.length > 0 && (
+        <div className="mt-2.5 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {sources.map((src) => {
+              const selected = activeSource?.number === src.number;
+              return (
+                <button
+                  key={src.number}
+                  type="button"
+                  onClick={() =>
+                    setActiveSource((prev) =>
+                      prev?.number === src.number ? null : src
+                    )
+                  }
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                    selected
+                      ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
+                      : "border-white/10 bg-white/6 text-[#c7c7c7] hover:bg-white/12 hover:text-white"
+                  }`}
+                >
+                  <span className="text-sky-400">[{src.number}]</span>
+                  <span className="max-w-44 truncate">{src.title}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeSource && (
+            <div className="animate-fade-in rounded-xl border border-white/10 bg-[#171717] p-3 text-xs leading-relaxed text-[#d4d4d4]">
+              <p className="mb-1 font-medium text-white">
+                [{activeSource.number}] {activeSource.title}
+              </p>
+              <p className="whitespace-pre-wrap text-[#b4b4b4]">
+                {activeSource.snippet}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {showCopy && content.trim().length > 0 && (
         <div className="mt-1.5 flex items-center gap-1 opacity-100 transition md:opacity-0 md:group-hover/msg:opacity-100">
