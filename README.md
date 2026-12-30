@@ -67,6 +67,7 @@ Each tool lives in its own focused, documented file:
 - **Read-Only Sharing:** 1-click copy link (`/share/<shareId>`), `Shared links` table modal, instant revoke & revoke-all with confirmation dialogs, token regex validation before DB lookup.
 - **Full Data Control:** **`Clear all data`** (chats + shared links + Knowledge docs) and **`Delete account`** (wipes user profile + all owned data + signs out).
 - **Hardening:** Strict CSP & security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`), `userId` scoping on every query/mutation (IDOR-safe), SSRF redirect protection, and zero secrets in client bundles.
+- **Installable PWA:** Ships with `/manifest.webmanifest` and a minimal network-first service worker (`/sw.js`) so CiteFlow installs cleanly on mobile and desktop.
 
 ---
 
@@ -153,6 +154,10 @@ npm run build                                          # Production build check
 5. Deploy — `/api/health` confirms the app and DB connection are healthy.
 
 ---
+
+## License
+
+**Proprietary — All Rights Reserved.** This repository is publicly visible strictly for portfolio review and hiring evaluation. Copying, modifying, redistributing, or deploying without written permission is prohibited. See [LICENSE](LICENSE) for full terms.
 
 ## Author
 

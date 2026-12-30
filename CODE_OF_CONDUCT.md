@@ -2,14 +2,14 @@
 
 ## Our Pledge
 
-We are committed to providing a welcoming, respectful, and harassment-free experience for everyone contributing to or using **CiteFlow**, regardless of background, identity, or experience level.
+We are committed to providing a welcoming, respectful, and harassment-free experience for everyone viewing, reviewing, or sharing feedback on **CiteFlow**, regardless of background, identity, or experience level.
 
 ## Expected Behavior
 
 - Use welcoming, constructive, and inclusive language.
 - Be respectful of differing viewpoints and experiences.
 - Accept constructive criticism gracefully.
-- Focus on what is best for the project and community.
+- Keep discussions professional and focused on the project.
 
 ## Unacceptable Behavior
 
