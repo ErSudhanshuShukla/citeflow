@@ -47,8 +47,15 @@ export interface DailyUsage {
 
 let upstashRedis: Redis | null | undefined;
 let upstashLimiter: Ratelimit | null | undefined;
+const MAX_LOCAL_KEYS = 5_000;
 const localWindowLog = new Map<string, number[]>();
 const localDailyCounts = new Map<string, number>();
+
+function pruneMapIfFull<V>(map: Map<string, V>) {
+  if (map.size < MAX_LOCAL_KEYS) return;
+  const oldestKey = map.keys().next().value;
+  if (oldestKey !== undefined) map.delete(oldestKey);
+}
 
 function getUpstashRedis(): Redis | null {
   if (upstashRedis !== undefined) return upstashRedis;
@@ -109,6 +116,7 @@ function checkLocalLimit(key: string) {
   }
 
   recent.push(now);
+  pruneMapIfFull(localWindowLog);
   localWindowLog.set(key, recent);
 }
 
@@ -181,6 +189,7 @@ export async function consumeDailyQuota(userId: string): Promise<DailyUsage> {
     }
   } else {
     used = (localDailyCounts.get(key) ?? 0) + 1;
+    pruneMapIfFull(localDailyCounts);
     localDailyCounts.set(key, used);
   }
 

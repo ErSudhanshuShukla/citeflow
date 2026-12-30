@@ -16,8 +16,12 @@ export function extractMathExpression(input: string): string | null {
   return candidate;
 }
 
+const MAX_EXPRESSION_LENGTH = 200;
+const MAX_NESTING_DEPTH = 32;
+
 class Parser {
   private pos = 0;
+  private depth = 0;
 
   constructor(private readonly input: string) {}
 
@@ -102,8 +106,13 @@ class Parser {
   private parsePrimary(): number {
     this.skipWhitespace();
     if (this.input[this.pos] === "(") {
+      if (this.depth >= MAX_NESTING_DEPTH) {
+        throw new Error("Expression nesting too deep.");
+      }
+      this.depth += 1;
       this.pos += 1;
       const value = this.parseAddSub();
+      this.depth -= 1;
       this.skipWhitespace();
       if (this.input[this.pos] !== ")") {
         throw new Error("Missing closing parenthesis.");
@@ -132,6 +141,7 @@ class Parser {
 }
 
 export function safeCalculate(expression: string): number | null {
+  if (!expression || expression.length > MAX_EXPRESSION_LENGTH) return null;
   try {
     const result = new Parser(expression).parse();
     return Number(result.toPrecision(12));

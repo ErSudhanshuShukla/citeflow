@@ -48,9 +48,17 @@ const SECRET_PATTERNS: RegExp[] = [
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_PATTERN = /(?:\+?\d{1,3}[\s-]?)?(?:\(?\d{3}\)?[\s-]?)\d{3}[\s-]?\d{4}\b/g;
 
+const INVISIBLE_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
+
+function normalizeForSafetyCheck(input: string): string {
+  return input.replace(INVISIBLE_CHARS, "").replace(/\s+/g, " ");
+}
+
 export function runInputGuard(query: string): InputGuardResult {
+  const normalized = normalizeForSafetyCheck(query);
+
   for (const rule of PROMPT_INJECTION_PATTERNS) {
-    if (rule.pattern.test(query)) {
+    if (rule.pattern.test(normalized)) {
       return {
         allowed: false,
         sanitizedQuery: query,

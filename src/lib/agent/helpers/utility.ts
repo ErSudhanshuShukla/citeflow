@@ -221,7 +221,7 @@ export function extractPublicUrl(query: string): string | null {
   return isSafePublicUrl(candidate) ? candidate : null;
 }
 
-// Blocks localhost, private IPv4/IPv6 ranges, and link-local addresses to prevent SSRF
+// Blocks localhost, credentials, private/reserved IPv4 & IPv6 ranges (including IPv4-mapped IPv6)
 export function isSafePublicUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -229,20 +229,37 @@ export function isSafePublicUrl(rawUrl: string): boolean {
       return false;
     }
 
-    const host = parsed.hostname.toLowerCase();
+    // Disallow embedded URL credentials (e.g. http://user:pass@host)
+    if (parsed.username || parsed.password) return false;
+
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
     if (
       host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "::1" ||
-      host === "[::1]" ||
       host === "0.0.0.0" ||
+      host === "127.0.0.1" ||
+      host.endsWith(".localhost") ||
       host.endsWith(".local") ||
       host.endsWith(".internal")
     ) {
       return false;
     }
 
-    // Block private/reserved IPv4 literals
+    // Block IPv6 literals that are loopback, private (fc/fd), link-local (fe80), or IPv4-mapped
+    if (host.startsWith("[") && host.endsWith("]")) {
+      const ipv6 = host.slice(1, -1);
+      if (
+        ipv6 === "::1" ||
+        ipv6 === "::" ||
+        ipv6.startsWith("fe80:") ||
+        ipv6.startsWith("fc") ||
+        ipv6.startsWith("fd") ||
+        ipv6.startsWith("::ffff:")
+      ) {
+        return false;
+      }
+    }
+
+    // Block private/reserved IPv4 literals (decimal/hex/octal are normalized by URL parser)
     const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
     if (ipv4) {
       const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
@@ -250,7 +267,8 @@ export function isSafePublicUrl(rawUrl: string): boolean {
         a === 10 ||
         a === 127 ||
         a === 0 ||
-        (a === 169 && b === 254) ||
+        (a === 100 && b >= 64 && b <= 127) || // CGNAT
+        (a === 169 && b === 254) || // Link-local / cloud metadata
         (a === 172 && b >= 16 && b <= 31) ||
         (a === 192 && b === 168)
       ) {

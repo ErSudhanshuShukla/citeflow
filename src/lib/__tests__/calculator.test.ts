@@ -25,5 +25,7 @@ describe("safe calculator tool", () => {
     expect(safeCalculate("10 / 0")).toBeNull();
     expect(safeCalculate("process.exit(1)")).toBeNull();
     expect(safeCalculate("2 + (3 * 4")).toBeNull();
+    expect(safeCalculate(`${"(".repeat(60)}1${")".repeat(60)}`)).toBeNull();
+    expect(safeCalculate("1+".repeat(150) + "1")).toBeNull();
   });
 });

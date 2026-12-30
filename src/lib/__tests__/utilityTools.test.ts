@@ -44,6 +44,11 @@ describe("utilityTools", () => {
     expect(isSafePublicUrl("http://127.0.0.1/admin")).toBe(false);
     expect(isSafePublicUrl("http://192.168.1.1")).toBe(false);
     expect(isSafePublicUrl("http://169.254.169.254/latest")).toBe(false);
+    expect(isSafePublicUrl("http://[::ffff:127.0.0.1]")).toBe(false);
+    expect(isSafePublicUrl("http://[fe80::1]")).toBe(false);
+    expect(isSafePublicUrl("http://100.64.0.1")).toBe(false);
+    expect(isSafePublicUrl("http://user:pass@example.com")).toBe(false);
+    expect(isSafePublicUrl("http://localhost./")).toBe(false);
     expect(extractPublicUrl("Summarize https://example.com/page.")).toBe(
       "https://example.com/page"
     );
