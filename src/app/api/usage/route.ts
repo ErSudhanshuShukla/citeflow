@@ -1,20 +1,19 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
-import { UnauthorizedError, handleApiError } from "@/lib/errors";
+import { handleApiError } from "@/lib/errors";
 import {
   MAX_DOCUMENTS_PER_USER,
   getDailyUsage,
   getQuotaKey,
   isAdminEmail,
 } from "@/lib/rateLimit";
+import { requireUser } from "@/lib/routeAuth";
 
 // GET /api/usage — Returns the signed-in user's remaining daily message quota
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
-    if (isAdminEmail(session.user.email)) {
+    if (isAdminEmail(user.email)) {
       return NextResponse.json({
         unlimited: true,
         used: 0,
@@ -25,7 +24,7 @@ export async function GET() {
       });
     }
 
-    const quotaKey = getQuotaKey(session.user.email, session.user.id);
+    const quotaKey = getQuotaKey(user.email, user.id);
     const usage = await getDailyUsage(quotaKey);
     return NextResponse.json({
       unlimited: false,

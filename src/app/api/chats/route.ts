@@ -1,8 +1,8 @@
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
-import { UnauthorizedError, handleApiError } from "@/lib/errors";
+import { handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import { requireUser } from "@/lib/routeAuth";
 import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
 import KnowledgeDoc from "@/models/Document";
@@ -22,13 +22,12 @@ interface SidebarChatProjection {
 // Uses { userId: 1, isPinned: -1, updatedAt: -1 } and never transfers message bodies.
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     await connectDB();
 
     const chats = await Chat.aggregate<SidebarChatProjection>([
-      { $match: { userId: new mongoose.Types.ObjectId(session.user.id) } },
+      { $match: { userId: new mongoose.Types.ObjectId(user.id) } },
       { $sort: { isPinned: -1, updatedAt: -1 } },
       { $limit: 50 },
       {
@@ -70,8 +69,7 @@ export async function GET() {
 // POST /api/chats — Create a new empty chat for the signed-in user
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     const rawBody = await req.json().catch(() => ({}));
     const body = parseOrThrow(createChatSchema, rawBody);
@@ -80,7 +78,7 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
     const chat = await Chat.create({
-      userId: session.user.id,
+      userId: user.id,
       title,
       model,
       messages: [],
@@ -110,16 +108,15 @@ export async function POST(req: NextRequest) {
 // Pass ?includeDocs=true to also delete uploaded Knowledge documents.
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     const includeDocs =
       req.nextUrl.searchParams.get("includeDocs") === "true";
 
     await connectDB();
-    const chatResult = await Chat.deleteMany({ userId: session.user.id });
+    const chatResult = await Chat.deleteMany({ userId: user.id });
     const docsResult = includeDocs
-      ? await KnowledgeDoc.deleteMany({ userId: session.user.id })
+      ? await KnowledgeDoc.deleteMany({ userId: user.id })
       : null;
 
     return NextResponse.json({

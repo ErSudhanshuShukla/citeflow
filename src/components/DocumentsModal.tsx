@@ -8,13 +8,9 @@ import {
   type SubmitEvent,
 } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { useEscapeKey } from "@/hooks/useDialogBehavior";
-import {
-  BookIcon,
-  CloseIcon,
-  PaperclipIcon,
-  TrashIcon,
-} from "@/components/icons";
+import { ModalShell } from "@/components/ModalShell";
+import { BookIcon, PaperclipIcon, TrashIcon } from "@/components/icons";
+import { apiJson } from "@/lib/apiClient";
 import {
   MAX_DOCUMENTS_PER_USER,
   MAX_DOCUMENT_CHARS,
@@ -78,10 +74,6 @@ export function DocumentsModal({
 
   const loading = open && !loaded;
 
-  useEscapeKey(open && !pendingDelete && !clearAllOpen, onClose);
-
-  if (!open) return null;
-
   async function uploadFile(file: File) {
     setError(null);
 
@@ -100,18 +92,11 @@ export function DocumentsModal({
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await fetch("/api/documents/upload", {
-        method: "POST",
-        body: formData,
-      });
-      const data = (await res.json().catch(() => ({}))) as {
+      const data = await apiJson<{
         document?: DocumentSummary;
         pageCount?: number;
-        error?: string;
-      };
-      if (!res.ok || !data.document) {
-        throw new Error(data.error || "Upload failed.");
-      }
+      }>("/api/documents/upload", { method: "POST", body: formData }, "Upload failed.");
+      if (!data.document) throw new Error("Upload failed.");
 
       setDocs((prev) => [data.document!, ...prev]);
       const pages = data.pageCount ? ` (${data.pageCount} pages)` : "";
@@ -143,18 +128,12 @@ export function DocumentsModal({
     setSaving(true);
 
     try {
-      const res = await fetch("/api/documents", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, content }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        document?: DocumentSummary;
-        error?: string;
-      };
-      if (!res.ok || !data.document) {
-        throw new Error(data.error || "Failed to save note.");
-      }
+      const data = await apiJson<{ document?: DocumentSummary }>(
+        "/api/documents",
+        { method: "POST", body: JSON.stringify({ title, content }) },
+        "Failed to save note."
+      );
+      if (!data.document) throw new Error("Failed to save note.");
 
       setDocs((prev) => [data.document!, ...prev]);
       setTitle("");
@@ -171,10 +150,11 @@ export function DocumentsModal({
     if (!pendingDelete || deletingOne) return;
     setDeletingOne(true);
     try {
-      const res = await fetch(`/api/documents/${pendingDelete.id}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) throw new Error("Failed to remove document.");
+      await apiJson(
+        `/api/documents/${pendingDelete.id}`,
+        { method: "DELETE" },
+        "Failed to remove document."
+      );
       setDocs((prev) => prev.filter((d) => d.id !== pendingDelete.id));
       onToast("Removed from Knowledge");
     } catch (err) {
@@ -189,10 +169,11 @@ export function DocumentsModal({
     if (clearingAll) return;
     setClearingAll(true);
     try {
-      const res = await fetch("/api/documents?all=true", {
-        method: "DELETE",
-      });
-      if (!res.ok) throw new Error("Failed to clear sources.");
+      await apiJson(
+        "/api/documents?all=true",
+        { method: "DELETE" },
+        "Failed to clear sources."
+      );
       setDocs([]);
       onToast("All sources cleared");
     } catch (err) {
@@ -204,44 +185,53 @@ export function DocumentsModal({
   }
 
   return (
-    <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Knowledge documents"
+    <ModalShell
+      open={open}
+      ariaLabel="Knowledge documents"
+      title="Knowledge"
+      subtitle={`${docs.length} of ${MAX_DOCUMENTS_PER_USER} sources used · Up to 4 MB per file`}
+      icon={<BookIcon className="size-4" />}
+      closeLabel="Close knowledge modal"
+      escapeEnabled={!pendingDelete && !clearAllOpen}
+      onClose={onClose}
+      dialogs={
+        <>
+          <ConfirmDialog
+            open={Boolean(pendingDelete)}
+            title="Delete source?"
+            description={
+              <>
+                Remove{" "}
+                <span className="font-medium text-white">
+                  &ldquo;{pendingDelete?.title}&rdquo;
+                </span>{" "}
+                from Knowledge? This action cannot be undone.
+              </>
+            }
+            confirmLabel="Delete"
+            loadingLabel="Deleting..."
+            variant="danger"
+            loading={deletingOne}
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={confirmDeleteOne}
+          />
+
+          <ConfirmDialog
+            open={clearAllOpen}
+            title="Clear all sources?"
+            description="This will permanently delete all uploaded PDFs and notes from your Knowledge base."
+            confirmLabel="Clear all"
+            loadingLabel="Clearing..."
+            variant="danger"
+            loading={clearingAll}
+            onCancel={() => setClearAllOpen(false)}
+            onConfirm={confirmClearAll}
+          />
+        </>
+      }
     >
-      <div
-        className="animate-sheet-in flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#212121] p-5 shadow-2xl will-change-[transform,opacity] sm:max-w-lg sm:rounded-2xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-full bg-white/8 text-white">
-              <BookIcon className="size-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-white">Knowledge</h2>
-              <p className="text-xs text-[#9b9b9b]">
-                {docs.length} of {MAX_DOCUMENTS_PER_USER} sources used · Up to 4
-                MB per file
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close knowledge modal"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-[#b4b4b4] transition hover:bg-white/10 hover:text-white"
-          >
-            <CloseIcon />
-          </button>
-        </div>
-
-        {/* Simple Upload / Paste switcher */}
-        <div className="mt-4 inline-flex w-fit rounded-full bg-white/6 p-0.5">
+      {/* Simple Upload / Paste switcher */}
+      <div className="mt-4 inline-flex w-fit rounded-full bg-white/6 p-0.5">
           {(["upload", "paste"] as const).map((key) => {
             const active = tab === key;
             return (
@@ -394,39 +384,6 @@ export function DocumentsModal({
             </button>
           )}
         </div>
-      </div>
-
-      <ConfirmDialog
-        open={Boolean(pendingDelete)}
-        title="Delete source?"
-        description={
-          <>
-            Remove{" "}
-            <span className="font-medium text-white">
-              &ldquo;{pendingDelete?.title}&rdquo;
-            </span>{" "}
-            from Knowledge? This action cannot be undone.
-          </>
-        }
-        confirmLabel="Delete"
-        loadingLabel="Deleting..."
-        variant="danger"
-        loading={deletingOne}
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={confirmDeleteOne}
-      />
-
-      <ConfirmDialog
-        open={clearAllOpen}
-        title="Clear all sources?"
-        description="This will permanently delete all uploaded PDFs and notes from your Knowledge base."
-        confirmLabel="Clear all"
-        loadingLabel="Clearing..."
-        variant="danger"
-        loading={clearingAll}
-        onCancel={() => setClearAllOpen(false)}
-        onConfirm={confirmClearAll}
-      />
-    </div>
+    </ModalShell>
   );
 }

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractText } from "unpdf";
-import { auth } from "@/auth";
 import {
   MAX_DOCUMENT_CHARS,
   MAX_UPLOAD_BYTES,
@@ -9,21 +8,16 @@ import {
   isPdfMagicBytes,
   sanitizeDocTitle,
 } from "@/lib/documentUpload";
-import {
-  BadRequestError,
-  UnauthorizedError,
-  handleApiError,
-} from "@/lib/errors";
+import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
-import { MAX_DOCUMENTS_PER_USER, isAdminEmail } from "@/lib/rateLimit";
+import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import KnowledgeDoc from "@/models/Document";
 
 // POST /api/documents/upload — Extract text from a PDF/TXT/MD file and store chunks for RAG
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     const formData = await req.formData().catch(() => null);
     const file = formData?.get("file");
@@ -47,16 +41,7 @@ export async function POST(req: NextRequest) {
 
     // Check doc quota before parsing PDF bytes to avoid wasted CPU/memory
     await connectDB();
-    if (!isAdminEmail(session.user.email)) {
-      const existingCount = await KnowledgeDoc.countDocuments({
-        userId: session.user.id,
-      });
-      if (existingCount >= MAX_DOCUMENTS_PER_USER) {
-        throw new BadRequestError(
-          `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to upload another.`
-        );
-      }
-    }
+    await assertDocCapacity(user.id, user.email, "upload");
 
     let rawText = "";
     let pageCount: number | undefined;
@@ -100,7 +85,7 @@ export async function POST(req: NextRequest) {
     const chunks = chunkText(content);
 
     const doc = await KnowledgeDoc.create({
-      userId: session.user.id,
+      userId: user.id,
       title,
       chunks,
       charCount: content.length,

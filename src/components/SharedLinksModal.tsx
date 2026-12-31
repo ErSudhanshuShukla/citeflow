@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CheckIcon, CloseIcon, CopyIcon, TrashIcon } from "@/components/icons";
-import { useEscapeKey } from "@/hooks/useDialogBehavior";
+import { ModalShell } from "@/components/ModalShell";
+import { CheckIcon, CopyIcon, TrashIcon } from "@/components/icons";
 import type { ChatSummary } from "@/types/chat";
 
 interface SharedLinksModalProps {
@@ -34,10 +34,6 @@ export function SharedLinksModal({
   const [pendingRevokeAll, setPendingRevokeAll] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
-
-  useEscapeKey(open && !pendingRevoke && !pendingRevokeAll, onClose);
-
-  if (!open) return null;
 
   const sharedChats = chats.filter((c) => c.isShared && c.shareId);
 
@@ -77,40 +73,56 @@ export function SharedLinksModal({
   }
 
   return (
-    <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Shared links"
+    <ModalShell
+      open={open}
+      ariaLabel="Shared links"
+      title="Shared links"
+      subtitle="Anyone with a shared link can view the shared chat. Revoking a shared link stops others from viewing it. It does not delete your original chat."
+      maxWidthClass="sm:max-w-2xl"
+      maxHeightClass="max-h-[82dvh]"
+      escapeEnabled={!pendingRevoke && !pendingRevokeAll}
+      onClose={onClose}
+      dialogs={
+        <>
+          {/* Single link revoke confirmation */}
+          <ConfirmDialog
+            open={Boolean(pendingRevoke)}
+            title="Revoke shared link?"
+            description={
+              <>
+                Anyone with the link to{" "}
+                <span className="font-medium text-white">
+                  &ldquo;{pendingRevoke?.title}&rdquo;
+                </span>{" "}
+                will no longer be able to view it. Your original chat will stay
+                safe.
+              </>
+            }
+            confirmLabel="Revoke"
+            loadingLabel="Revoking..."
+            variant="danger"
+            loading={Boolean(revokingId)}
+            onCancel={() => setPendingRevoke(null)}
+            onConfirm={confirmRevokeOne}
+          />
+
+          {/* Revoke all confirmation */}
+          <ConfirmDialog
+            open={pendingRevokeAll}
+            title="Revoke all shared links?"
+            description="All public share links will stop working immediately. Your original chats will not be deleted."
+            confirmLabel="Revoke all"
+            loadingLabel="Revoking..."
+            variant="danger"
+            loading={revokingAll}
+            onCancel={() => setPendingRevokeAll(false)}
+            onConfirm={confirmRevokeAll}
+          />
+        </>
+      }
     >
-      <div
-        className="animate-sheet-in flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#212121] p-5 shadow-2xl sm:max-w-2xl sm:rounded-2xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-white">Shared links</h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-[#b4b4b4]">
-              Anyone with a shared link can view the shared chat. Revoking a
-              shared link stops others from viewing it. It does not delete your
-              original chat.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close shared links"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-[#b4b4b4] transition hover:bg-white/10 hover:text-white"
-          >
-            <CloseIcon />
-          </button>
-        </div>
-
-        {/* Clean ChatGPT-style table */}
-        <div className="scrollbar-thin mt-5 flex-1 overflow-auto rounded-xl border border-white/10 bg-[#171717]">
+      {/* Clean ChatGPT-style table */}
+      <div className="scrollbar-thin mt-5 flex-1 overflow-auto rounded-xl border border-white/10 bg-[#171717]">
           {sharedChats.length === 0 ? (
             <div className="px-4 py-12 text-center">
               <p className="text-sm font-medium text-[#d4d4d4]">
@@ -221,42 +233,6 @@ export function SharedLinksModal({
             </button>
           </div>
         )}
-      </div>
-
-      {/* Single link revoke confirmation */}
-      <ConfirmDialog
-        open={Boolean(pendingRevoke)}
-        title="Revoke shared link?"
-        description={
-          <>
-            Anyone with the link to{" "}
-            <span className="font-medium text-white">
-              &ldquo;{pendingRevoke?.title}&rdquo;
-            </span>{" "}
-            will no longer be able to view it. Your original chat will stay
-            safe.
-          </>
-        }
-        confirmLabel="Revoke"
-        loadingLabel="Revoking..."
-        variant="danger"
-        loading={Boolean(revokingId)}
-        onCancel={() => setPendingRevoke(null)}
-        onConfirm={confirmRevokeOne}
-      />
-
-      {/* Revoke all confirmation */}
-      <ConfirmDialog
-        open={pendingRevokeAll}
-        title="Revoke all shared links?"
-        description="All public share links will stop working immediately. Your original chats will not be deleted."
-        confirmLabel="Revoke all"
-        loadingLabel="Revoking..."
-        variant="danger"
-        loading={revokingAll}
-        onCancel={() => setPendingRevokeAll(false)}
-        onConfirm={confirmRevokeAll}
-      />
-    </div>
+    </ModalShell>
   );
 }

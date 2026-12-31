@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
-import { UnauthorizedError, handleApiError } from "@/lib/errors";
+import { handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import { requireUser } from "@/lib/routeAuth";
 import Chat from "@/models/Chat";
 import KnowledgeDoc from "@/models/Document";
 import User from "@/models/User";
@@ -12,10 +12,7 @@ import User from "@/models/User";
  */
 export async function DELETE() {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
-
-    const userId = session.user.id;
+    const { id: userId } = await requireUser();
     await connectDB();
 
     await Promise.all([

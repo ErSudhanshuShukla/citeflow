@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { apiJson } from "@/lib/apiClient";
 import {
   FREEAI_MODELS,
   type AgentStep,
@@ -116,12 +117,11 @@ export function useChatWorkspace(userId?: string) {
     setLoadingChat(true);
 
     try {
-      const res = await fetch(`/api/chats/${chatId}`);
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || "Failed to load chat.");
-      }
-      const data = (await res.json()) as { chat: ChatDetail };
+      const data = await apiJson<{ chat: ChatDetail }>(
+        `/api/chats/${chatId}`,
+        undefined,
+        "Failed to load chat."
+      );
       setActiveChatId(data.chat.id);
       setMessages(data.chat.messages);
       if (data.chat.model) setModel(data.chat.model);
@@ -136,16 +136,11 @@ export function useChatWorkspace(userId?: string) {
 
   async function renameChat(chatId: string, title: string) {
     try {
-      const res = await fetch(`/api/chats/${chatId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || "Failed to rename chat.");
-      }
-      const data = (await res.json()) as { chat: ChatSummary };
+      const data = await apiJson<{ chat: ChatSummary }>(
+        `/api/chats/${chatId}`,
+        { method: "PATCH", body: JSON.stringify({ title }) },
+        "Failed to rename chat."
+      );
       setChats((prev) => prev.map((c) => (c.id === chatId ? data.chat : c)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to rename chat.");
@@ -154,16 +149,11 @@ export function useChatWorkspace(userId?: string) {
 
   async function togglePinChat(chatId: string, isPinned: boolean) {
     try {
-      const res = await fetch(`/api/chats/${chatId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isPinned }),
-      });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || "Failed to update pin state.");
-      }
-      const data = (await res.json()) as { chat: ChatSummary };
+      const data = await apiJson<{ chat: ChatSummary }>(
+        `/api/chats/${chatId}`,
+        { method: "PATCH", body: JSON.stringify({ isPinned }) },
+        "Failed to update pin state."
+      );
       setChats((prev) => {
         const updated = prev.map((c) => (c.id === chatId ? data.chat : c));
         // Keep pinned chats at the top, each group sorted newest first
@@ -182,21 +172,18 @@ export function useChatWorkspace(userId?: string) {
   }
 
   async function shareChat(chatId: string): Promise<string> {
-    const res = await fetch(`/api/chats/${chatId}/share`, { method: "POST" });
-    const data = (await res.json().catch(() => ({}))) as {
-      shareId?: string;
-      shareUrl?: string;
-      error?: string;
-    };
-    if (!res.ok || !data.shareUrl || !data.shareId) {
-      throw new Error(data.error || "Failed to create share link.");
+    const data = await apiJson<{ shareId?: string; shareUrl?: string }>(
+      `/api/chats/${chatId}/share`,
+      { method: "POST" },
+      "Failed to create share link."
+    );
+    if (!data.shareUrl || !data.shareId) {
+      throw new Error("Failed to create share link.");
     }
 
     setChats((prev) =>
       prev.map((c) =>
-        c.id === chatId
-          ? { ...c, isShared: true, shareId: data.shareId }
-          : c
+        c.id === chatId ? { ...c, isShared: true, shareId: data.shareId } : c
       )
     );
 
@@ -204,11 +191,11 @@ export function useChatWorkspace(userId?: string) {
   }
 
   async function revokeShare(chatId: string) {
-    const res = await fetch(`/api/chats/${chatId}/share`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(data.error || "Failed to revoke shared link.");
-    }
+    await apiJson(
+      `/api/chats/${chatId}/share`,
+      { method: "DELETE" },
+      "Failed to revoke shared link."
+    );
     setChats((prev) =>
       prev.map((c) =>
         c.id === chatId ? { ...c, isShared: false, shareId: null } : c
@@ -231,22 +218,18 @@ export function useChatWorkspace(userId?: string) {
   }
 
   async function deleteChat(chatId: string) {
-    const res = await fetch(`/api/chats/${chatId}`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(data.error || "Failed to delete chat.");
-    }
+    await apiJson(
+      `/api/chats/${chatId}`,
+      { method: "DELETE" },
+      "Failed to delete chat."
+    );
     setChats((prev) => prev.filter((c) => c.id !== chatId));
     if (activeChatId === chatId) resetChat();
   }
 
   async function clearAllChats(includeDocs = false) {
     const url = includeDocs ? "/api/chats?includeDocs=true" : "/api/chats";
-    const res = await fetch(url, { method: "DELETE" });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new Error(data.error || "Failed to clear user data.");
-    }
+    await apiJson(url, { method: "DELETE" }, "Failed to clear user data.");
     setChats([]);
     resetChat();
   }

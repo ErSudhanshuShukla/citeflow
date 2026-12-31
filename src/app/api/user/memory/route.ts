@@ -1,15 +1,10 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/auth";
-import {
-  BadRequestError,
-  NotFoundError,
-  UnauthorizedError,
-  handleApiError,
-} from "@/lib/errors";
+import { BadRequestError, NotFoundError, handleApiError } from "@/lib/errors";
 import { MAX_MEMORIES_PER_USER, MAX_MEMORY_LENGTH } from "@/lib/memory";
 import { connectDB } from "@/lib/mongodb";
+import { requireUser } from "@/lib/routeAuth";
 import { parseOrThrow } from "@/lib/validators";
 import User from "@/models/User";
 
@@ -24,11 +19,10 @@ const createMemorySchema = z.object({
 // GET /api/user/memory — List the signed-in user's saved memories
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const authUser = await requireUser();
 
     await connectDB();
-    const user = await User.findById(session.user.id).select("memories").lean();
+    const user = await User.findById(authUser.id).select("memories").lean();
     if (!user) throw new NotFoundError("User not found.");
 
     const memories = (user.memories ?? []).map((m) => ({
@@ -46,14 +40,13 @@ export async function GET() {
 // POST /api/user/memory — Save a new persistent memory fact (capped per user)
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const authUser = await requireUser();
 
     const rawBody = await req.json().catch(() => null);
     const { content } = parseOrThrow(createMemorySchema, rawBody);
 
     await connectDB();
-    const user = await User.findById(session.user.id).select("memories");
+    const user = await User.findById(authUser.id).select("memories");
     if (!user) throw new NotFoundError("User not found.");
 
     const exists = user.memories.some(
@@ -95,8 +88,7 @@ export async function POST(req: NextRequest) {
 // DELETE /api/user/memory — Delete one memory (?id=...) or clear all (?all=true)
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const authUser = await requireUser();
 
     const id = req.nextUrl.searchParams.get("id");
     const clearAll = req.nextUrl.searchParams.get("all") === "true";
@@ -107,13 +99,13 @@ export async function DELETE(req: NextRequest) {
 
     await connectDB();
     if (clearAll) {
-      await User.findByIdAndUpdate(session.user.id, {
+      await User.findByIdAndUpdate(authUser.id, {
         $set: { memories: [] },
       });
       return NextResponse.json({ cleared: true });
     }
 
-    await User.findByIdAndUpdate(session.user.id, {
+    await User.findByIdAndUpdate(authUser.id, {
       $pull: { memories: { id } },
     });
     return NextResponse.json({ deleted: true });

@@ -1,5 +1,4 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/auth";
 import { runCiteFlowAgent } from "@/lib/agent/graph";
 import { sanitizeOutputText } from "@/lib/agent/guardrails";
 import {
@@ -8,11 +7,7 @@ import {
   saveAssistantReply,
 } from "@/lib/chatStream";
 import { getServerEnv } from "@/lib/env";
-import {
-  ExternalServiceError,
-  UnauthorizedError,
-  handleApiError,
-} from "@/lib/errors";
+import { ExternalServiceError, handleApiError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { applySlidingWindow } from "@/lib/rag";
 import {
@@ -21,6 +16,7 @@ import {
   getQuotaKey,
   isAdminEmail,
 } from "@/lib/rateLimit";
+import { requireUser } from "@/lib/routeAuth";
 import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
 import {
   FREEAI_MODELS,
@@ -100,14 +96,12 @@ async function fetchUpstreamWithFallback({
 // Server-only chat endpoint: runs LangGraph agent + LangSmith tracing and streams NDJSON events
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) {
-      throw new UnauthorizedError("Please sign in with Google to use CiteFlow.");
-    }
-
-    const userId = session.user.id;
-    const quotaKey = getQuotaKey(session.user.email, userId);
-    const isAdmin = isAdminEmail(session.user.email);
+    const user = await requireUser(
+      "Please sign in with Google to use CiteFlow."
+    );
+    const userId = user.id;
+    const quotaKey = getQuotaKey(user.email, userId);
+    const isAdmin = isAdminEmail(user.email);
 
     if (!isAdmin) {
       await assertRateLimit(quotaKey);

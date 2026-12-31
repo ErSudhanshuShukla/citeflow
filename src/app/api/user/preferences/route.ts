@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
-import { NotFoundError, UnauthorizedError, handleApiError } from "@/lib/errors";
+import { NotFoundError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
+import { requireUser } from "@/lib/routeAuth";
 import { parseOrThrow, userPreferencesSchema } from "@/lib/validators";
 import User from "@/models/User";
 
 // GET /api/user/preferences — Fetch persisted UI preferences for the signed-in user
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const authUser = await requireUser();
 
     await connectDB();
-    const user = await User.findById(session.user.id)
+    const user = await User.findById(authUser.id)
       .select("preferences")
       .lean();
 
@@ -31,15 +30,14 @@ export async function GET() {
 // PATCH /api/user/preferences — Update persisted UI preferences in MongoDB
 export async function PATCH(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const authUser = await requireUser();
 
     const rawBody = await req.json().catch(() => null);
     const { desktopSidebarOpen } = parseOrThrow(userPreferencesSchema, rawBody);
 
     await connectDB();
     const updated = await User.findByIdAndUpdate(
-      session.user.id,
+      authUser.id,
       { $set: { "preferences.desktopSidebarOpen": desktopSidebarOpen } },
       { new: true }
     )

@@ -17,6 +17,7 @@ import {
   SignedOutScreen,
 } from "@/components/WelcomeScreen";
 import { useChatWorkspace } from "@/hooks/useChatWorkspace";
+import { apiJson } from "@/lib/apiClient";
 import {
   GREETING_SUBTITLES,
   getTimeBucket,
@@ -216,11 +217,11 @@ export default function HomePage() {
     if (deletingAccount) return;
     setDeletingAccount(true);
     try {
-      const res = await fetch("/api/user/account", { method: "DELETE" });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(data.error || "Failed to delete account.");
-      }
+      await apiJson(
+        "/api/user/account",
+        { method: "DELETE" },
+        "Failed to delete account."
+      );
       await signOut({ redirectTo: "/" });
     } catch (err) {
       setDeletingAccount(false);

@@ -1,24 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/auth";
-import {
-  BadRequestError,
-  UnauthorizedError,
-  handleApiError,
-} from "@/lib/errors";
+import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
-import { MAX_DOCUMENTS_PER_USER, isAdminEmail } from "@/lib/rateLimit";
+import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import { createDocumentSchema, parseOrThrow } from "@/lib/validators";
 import KnowledgeDoc from "@/models/Document";
 
 // GET /api/documents — List user's saved knowledge documents (omits raw chunk text)
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     await connectDB();
-    const docs = await KnowledgeDoc.find({ userId: session.user.id })
+    const docs = await KnowledgeDoc.find({ userId: user.id })
       .select("_id title charCount chunks updatedAt")
       .sort({ updatedAt: -1 })
       .limit(30)
@@ -41,28 +35,18 @@ export async function GET() {
 // POST /api/documents — Save and chunk a note/text/markdown document for RAG
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     const rawBody = await req.json().catch(() => null);
     const { title, content } = parseOrThrow(createDocumentSchema, rawBody);
 
     await connectDB();
-    if (!isAdminEmail(session.user.email)) {
-      const existingCount = await KnowledgeDoc.countDocuments({
-        userId: session.user.id,
-      });
-      if (existingCount >= MAX_DOCUMENTS_PER_USER) {
-        throw new BadRequestError(
-          `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to add another.`
-        );
-      }
-    }
+    await assertDocCapacity(user.id, user.email, "add");
 
     const chunks = chunkText(content);
 
     const doc = await KnowledgeDoc.create({
-      userId: session.user.id,
+      userId: user.id,
       title,
       chunks,
       charCount: content.length,
@@ -88,15 +72,14 @@ export async function POST(req: NextRequest) {
 // DELETE /api/documents?all=true — Delete all Knowledge documents owned by the user
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await requireUser();
 
     if (req.nextUrl.searchParams.get("all") !== "true") {
       throw new BadRequestError("Pass ?all=true to clear all documents.");
     }
 
     await connectDB();
-    const result = await KnowledgeDoc.deleteMany({ userId: session.user.id });
+    const result = await KnowledgeDoc.deleteMany({ userId: user.id });
 
     return NextResponse.json({ deletedCount: result.deletedCount });
   } catch (err) {

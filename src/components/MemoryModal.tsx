@@ -2,13 +2,9 @@
 
 import { useEffect, useState, type SubmitEvent } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { useEscapeKey } from "@/hooks/useDialogBehavior";
-import {
-  CloseIcon,
-  PlusIcon,
-  SparkIcon,
-  TrashIcon,
-} from "@/components/icons";
+import { ModalShell } from "@/components/ModalShell";
+import { PlusIcon, SparkIcon, TrashIcon } from "@/components/icons";
+import { apiJson } from "@/lib/apiClient";
 
 interface MemoryItem {
   id: string;
@@ -60,10 +56,6 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
     };
   }, [open]);
 
-  useEscapeKey(open && !pendingDelete && !clearAllOpen, onClose);
-
-  if (!open) return null;
-
   const loading = !loaded;
 
   async function handleAdd(e: SubmitEvent<HTMLFormElement>) {
@@ -74,18 +66,12 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
     setSaving(true);
 
     try {
-      const res = await fetch("/api/user/memory", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        memory?: MemoryItem;
-        error?: string;
-      };
-      if (!res.ok || !data.memory) {
-        throw new Error(data.error || "Failed to save memory.");
-      }
+      const data = await apiJson<{ memory?: MemoryItem }>(
+        "/api/user/memory",
+        { method: "POST", body: JSON.stringify({ content }) },
+        "Failed to save memory."
+      );
+      if (!data.memory) throw new Error("Failed to save memory.");
       setMemories((prev) => [...prev, data.memory!]);
       setInput("");
       onToast("Saved to memory");
@@ -100,11 +86,11 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
     if (!pendingDelete || deletingOne) return;
     setDeletingOne(true);
     try {
-      const res = await fetch(
+      await apiJson(
         `/api/user/memory?id=${encodeURIComponent(pendingDelete.id)}`,
-        { method: "DELETE" }
+        { method: "DELETE" },
+        "Failed to remove memory."
       );
-      if (!res.ok) throw new Error("Failed to remove memory.");
       setMemories((prev) => prev.filter((m) => m.id !== pendingDelete.id));
       onToast("Removed from memory");
     } catch (err) {
@@ -119,10 +105,11 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
     if (clearingAll) return;
     setClearingAll(true);
     try {
-      const res = await fetch("/api/user/memory?all=true", {
-        method: "DELETE",
-      });
-      if (!res.ok) throw new Error("Failed to clear memories.");
+      await apiJson(
+        "/api/user/memory?all=true",
+        { method: "DELETE" },
+        "Failed to clear memories."
+      );
       setMemories([]);
       onToast("All memories cleared");
     } catch (err) {
@@ -134,42 +121,52 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
   }
 
   return (
-    <div
-      className="animate-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="User memory"
+    <ModalShell
+      open={open}
+      ariaLabel="User memory"
+      title="Memory"
+      subtitle={`${memories.length} of ${limit} memories used · Up to 200 characters each`}
+      icon={<SparkIcon className="size-4" />}
+      closeLabel="Close memory modal"
+      escapeEnabled={!pendingDelete && !clearAllOpen}
+      onClose={onClose}
+      dialogs={
+        <>
+          <ConfirmDialog
+            open={Boolean(pendingDelete)}
+            title="Delete memory?"
+            description={
+              <>
+                Remove{" "}
+                <span className="font-medium text-white">
+                  &ldquo;{pendingDelete?.content}&rdquo;
+                </span>{" "}
+                from your saved memory?
+              </>
+            }
+            confirmLabel="Delete"
+            loadingLabel="Deleting..."
+            variant="danger"
+            loading={deletingOne}
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={confirmDeleteOne}
+          />
+
+          <ConfirmDialog
+            open={clearAllOpen}
+            title="Clear all memories?"
+            description="This will permanently remove all saved facts and preferences from your account."
+            confirmLabel="Clear all"
+            loadingLabel="Clearing..."
+            variant="danger"
+            loading={clearingAll}
+            onCancel={() => setClearAllOpen(false)}
+            onConfirm={confirmClearAll}
+          />
+        </>
+      }
     >
-      <div
-        className="animate-sheet-in flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#212121] p-5 shadow-2xl will-change-[transform,opacity] sm:max-w-lg sm:rounded-2xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-9 items-center justify-center rounded-full bg-white/8 text-white">
-              <SparkIcon className="size-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-white">Memory</h2>
-              <p className="text-xs text-[#9b9b9b]">
-                {memories.length} of {limit} memories used · Up to 200
-                characters each
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close memory modal"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-[#b4b4b4] transition hover:bg-white/10 hover:text-white"
-          >
-            <CloseIcon />
-          </button>
-        </div>
-
-        <form onSubmit={handleAdd} className="mt-4 flex gap-2">
+      <form onSubmit={handleAdd} className="mt-4 flex gap-2">
           <input
             type="text"
             value={input}
@@ -236,39 +233,6 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
             </button>
           )}
         </div>
-      </div>
-
-      <ConfirmDialog
-        open={Boolean(pendingDelete)}
-        title="Delete memory?"
-        description={
-          <>
-            Remove{" "}
-            <span className="font-medium text-white">
-              &ldquo;{pendingDelete?.content}&rdquo;
-            </span>{" "}
-            from your saved memory?
-          </>
-        }
-        confirmLabel="Delete"
-        loadingLabel="Deleting..."
-        variant="danger"
-        loading={deletingOne}
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={confirmDeleteOne}
-      />
-
-      <ConfirmDialog
-        open={clearAllOpen}
-        title="Clear all memories?"
-        description="This will permanently remove all saved facts and preferences from your account."
-        confirmLabel="Clear all"
-        loadingLabel="Clearing..."
-        variant="danger"
-        loading={clearingAll}
-        onCancel={() => setClearAllOpen(false)}
-        onConfirm={confirmClearAll}
-      />
-    </div>
+    </ModalShell>
   );
 }
