@@ -1,7 +1,7 @@
 import { traceable } from "langsmith/traceable";
 import type { AgentTool, ToolResult } from "@/lib/agent/tools/types";
 
-const DATE_TIME_PATTERN =
+export const DATE_TIME_PATTERN =
   /\b(today('?s)? date|current (date|time)|what (time|day) is it|date today|day today|time now|aaj ki date|kya time)\b/i;
 
 /**

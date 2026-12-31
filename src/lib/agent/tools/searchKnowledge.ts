@@ -4,6 +4,21 @@ import {
   extractMathExpression,
   safeCalculate,
 } from "@/lib/agent/helpers/calculator";
+import {
+  extractPublicUrl,
+  extractTextForStats,
+  tryConvertUnit,
+  tryRunDevUtility,
+} from "@/lib/agent/helpers/utility";
+import {
+  extractDictionaryWord,
+  extractGitHubRepo,
+  extractNewsQuery,
+  extractTimezone,
+  extractWeatherLocation,
+  extractWebSearchQuery,
+} from "@/lib/agent/helpers/web";
+import { DATE_TIME_PATTERN } from "@/lib/agent/tools/currentDateTime";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
 import { VECTOR_INDEX_NAME, embedQuery } from "@/lib/embeddings";
 import { connectDB } from "@/lib/mongodb";
@@ -13,8 +28,26 @@ import KnowledgeChunk from "@/models/KnowledgeChunk";
 const KNOWLEDGE_QUERY_PATTERN =
   /\b(notes?|pdf|document|doc|uploaded|knowledge|file|source|resume|syllabus|according to|from my|mere notes|summarize|explain)\b/i;
 
-const MIN_VECTOR_SCORE = 0.65;
+const MIN_VECTOR_SCORE = 0.72;
 const VECTOR_TOP_K = 4;
+
+// Skips Atlas Vector Search + Gemini embedding calls on dedicated utility/live queries
+function isDedicatedToolQuery(query: string): boolean {
+  const expr = extractMathExpression(query);
+  if (expr && safeCalculate(expr) !== null) return true;
+  if (tryConvertUnit(query) !== null) return true;
+  if (extractTextForStats(query) !== null) return true;
+  if (tryRunDevUtility(query) !== null) return true;
+  if (extractTimezone(query) !== null) return true;
+  if (DATE_TIME_PATTERN.test(query)) return true;
+  if (extractDictionaryWord(query) !== null) return true;
+  if (extractGitHubRepo(query) !== null) return true;
+  if (extractWeatherLocation(query) !== null) return true;
+  if (extractNewsQuery(query) !== null) return true;
+  if (extractWebSearchQuery(query) !== null) return true;
+  if (extractPublicUrl(query) !== null) return true;
+  return false;
+}
 
 interface VectorChunkRow {
   docTitle: string;
@@ -83,10 +116,9 @@ export const knowledgeSearchTool: AgentTool = {
     if (ctx.temporary) return false;
     const trimmed = ctx.query.trim();
     if (trimmed.length <= 2) return false;
-    // Skip vector search on pure arithmetic or calculator queries unless user explicitly references docs/notes
     if (!/[a-zA-Z]{2,}/.test(trimmed)) return false;
-    const expr = extractMathExpression(trimmed);
-    if (expr && safeCalculate(expr) !== null && !isExplicitKnowledgeQuery(trimmed)) {
+    // Skip vector search on dedicated tool/live queries unless user explicitly references docs/notes
+    if (isDedicatedToolQuery(trimmed) && !isExplicitKnowledgeQuery(trimmed)) {
       return false;
     }
     return true;
