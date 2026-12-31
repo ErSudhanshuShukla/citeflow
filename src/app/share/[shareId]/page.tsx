@@ -87,7 +87,7 @@ async function SharedChatContent({
     FREEAI_MODELS.find((m) => m.id === chat.model)?.label ?? chat.model;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#212121] text-[#ececec]">
+    <div className="scrollbar-thin flex h-dvh flex-col overflow-y-auto bg-[#212121] text-[#ececec]">
       {/* Minimal read-only header */}
       <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-white/8 bg-[#212121]/90 px-4 backdrop-blur-md">
         <Link href="/" className="flex items-center gap-2 text-white">
