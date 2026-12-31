@@ -31,6 +31,8 @@ export function useChatWorkspace(userId?: string) {
   } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const selectAbortRef = useRef<AbortController | null>(null);
+  const selectReqIdRef = useRef(0);
 
   const fetchChats = useCallback(async () => {
     setChatsLoading(true);
@@ -47,7 +49,17 @@ export function useChatWorkspace(userId?: string) {
   }, []);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      queueMicrotask(() => {
+        setChats([]);
+        setChatsLoaded(false);
+        setMessages([]);
+        setActiveChatId(null);
+        setDailyUsage(null);
+        setError(null);
+      });
+      return;
+    }
     let cancelled = false;
     fetch("/api/chats")
       .then((res) => (res.ok ? res.json() : null))
@@ -85,33 +97,50 @@ export function useChatWorkspace(userId?: string) {
     };
   }, [userId]);
 
-  const stopStream = useCallback(() => {
-    abortRef.current?.abort();
+  const abortStream = useCallback((reason: "stop" | "navigate") => {
+    abortRef.current?.abort(reason);
     abortRef.current = null;
     setLoading(false);
   }, []);
 
+  const stopStream = useCallback(() => {
+    abortStream("stop");
+  }, [abortStream]);
+
   const resetChat = useCallback(() => {
-    stopStream();
+    selectReqIdRef.current += 1;
+    selectAbortRef.current?.abort();
+    selectAbortRef.current = null;
+    setLoadingChat(false);
+    abortStream("navigate");
     setActiveChatId(null);
     setTemporaryMode(false);
     setMessages([]);
     setError(null);
     setInput("");
-  }, [stopStream]);
+  }, [abortStream]);
 
   const toggleTemporary = useCallback(() => {
-    stopStream();
+    selectReqIdRef.current += 1;
+    selectAbortRef.current?.abort();
+    selectAbortRef.current = null;
+    setLoadingChat(false);
+    abortStream("navigate");
     setActiveChatId(null);
     setMessages([]);
     setError(null);
     setInput("");
     setTemporaryMode((prev) => !prev);
-  }, [stopStream]);
+  }, [abortStream]);
 
   async function selectChat(chatId: string): Promise<boolean> {
     if (chatId === activeChatId && !loading) return true;
-    stopStream();
+    abortStream("navigate");
+    selectAbortRef.current?.abort();
+    const controller = new AbortController();
+    selectAbortRef.current = controller;
+    const reqId = ++selectReqIdRef.current;
+
     setError(null);
     setTemporaryMode(false);
     setLoadingChat(true);
@@ -119,18 +148,26 @@ export function useChatWorkspace(userId?: string) {
     try {
       const data = await apiJson<{ chat: ChatDetail }>(
         `/api/chats/${chatId}`,
-        undefined,
+        { signal: controller.signal },
         "Failed to load chat."
       );
+      if (reqId !== selectReqIdRef.current) return false;
       setActiveChatId(data.chat.id);
       setMessages(data.chat.messages);
       if (data.chat.model) setModel(data.chat.model);
       return true;
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+        return false;
+      }
+      if (reqId !== selectReqIdRef.current) return false;
       setError(err instanceof Error ? err.message : "Failed to load chat.");
       return false;
     } finally {
-      setLoadingChat(false);
+      if (reqId === selectReqIdRef.current) {
+        selectAbortRef.current = null;
+        setLoadingChat(false);
+      }
     }
   }
 
@@ -207,14 +244,32 @@ export function useChatWorkspace(userId?: string) {
     const sharedIds = chats
       .filter((c) => c.isShared && c.shareId)
       .map((c) => c.id);
-    await Promise.all(
-      sharedIds.map((id) =>
-        fetch(`/api/chats/${id}/share`, { method: "DELETE" })
-      )
+    const results = await Promise.all(
+      sharedIds.map(async (id) => {
+        try {
+          const res = await fetch(`/api/chats/${id}/share`, {
+            method: "DELETE",
+          });
+          return { id, ok: res.ok };
+        } catch {
+          return { id, ok: false };
+        }
+      })
     );
-    setChats((prev) =>
-      prev.map((c) => ({ ...c, isShared: false, shareId: null }))
-    );
+    const revokedSet = new Set(results.filter((r) => r.ok).map((r) => r.id));
+    if (revokedSet.size > 0) {
+      setChats((prev) =>
+        prev.map((c) =>
+          revokedSet.has(c.id) ? { ...c, isShared: false, shareId: null } : c
+        )
+      );
+    }
+    const failedCount = results.length - revokedSet.size;
+    if (failedCount > 0) {
+      throw new Error(
+        `Failed to revoke ${failedCount} shared link${failedCount === 1 ? "" : "s"}.`
+      );
+    }
   }
 
   async function deleteChat(chatId: string) {
@@ -236,12 +291,15 @@ export function useChatWorkspace(userId?: string) {
 
   async function sendMessage(
     text: string,
-    baseHistory?: ChatMessage[]
+    baseHistory?: ChatMessage[],
+    replaceFromIndex?: number
   ) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
     setError(null);
+    const prevMessages = messages;
+    const prevActiveChatId = activeChatId;
     const updatedMessages: ChatMessage[] = [
       ...(baseHistory ?? messages),
       { role: "user", content: trimmed },
@@ -262,6 +320,7 @@ export function useChatWorkspace(userId?: string) {
           model,
           chatId: temporaryMode ? null : activeChatId,
           temporary: temporaryMode,
+          ...(replaceFromIndex !== undefined ? { replaceFromIndex } : {}),
         }),
         signal: controller.signal,
       });
@@ -326,6 +385,44 @@ export function useChatWorkspace(userId?: string) {
         }
       };
 
+      const processLine = (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line) return;
+
+        try {
+          const event = JSON.parse(line) as {
+            type: "meta" | "step" | "token" | "error";
+            chatId?: string;
+            sources?: SourceCitation[];
+            step?: AgentStep;
+            text?: string;
+            error?: string;
+          };
+
+          if (event.type === "meta") {
+            if (event.chatId && !temporaryMode) {
+              setActiveChatId(event.chatId);
+            }
+            if (event.sources && event.sources.length > 0) {
+              sources = event.sources;
+              upsertAssistant();
+            }
+          } else if (event.type === "step" && event.step) {
+            mergeStep(event.step);
+            upsertAssistant();
+          } else if (event.type === "token" && event.text) {
+            reply += event.text;
+            upsertAssistant();
+          } else if (event.type === "error" && event.error) {
+            throw new Error(event.error);
+          }
+        } catch (parseErr) {
+          if (parseErr instanceof Error && !(parseErr instanceof SyntaxError)) {
+            throw parseErr;
+          }
+        }
+      };
+
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -335,49 +432,24 @@ export function useChatWorkspace(userId?: string) {
         buffer = lines.pop() ?? "";
 
         for (const rawLine of lines) {
-          const line = rawLine.trim();
-          if (!line) continue;
-
-          try {
-            const event = JSON.parse(line) as {
-              type: "meta" | "step" | "token" | "error";
-              chatId?: string;
-              sources?: SourceCitation[];
-              step?: AgentStep;
-              text?: string;
-              error?: string;
-            };
-
-            if (event.type === "meta") {
-              if (event.chatId && !temporaryMode) {
-                setActiveChatId(event.chatId);
-              }
-              if (event.sources && event.sources.length > 0) {
-                sources = event.sources;
-                upsertAssistant();
-              }
-            } else if (event.type === "step" && event.step) {
-              mergeStep(event.step);
-              upsertAssistant();
-            } else if (event.type === "token" && event.text) {
-              reply += event.text;
-              upsertAssistant();
-            } else if (event.type === "error" && event.error) {
-              throw new Error(event.error);
-            }
-          } catch (parseErr) {
-            if (parseErr instanceof Error && !(parseErr instanceof SyntaxError)) {
-              throw parseErr;
-            }
-          }
+          processLine(rawLine);
         }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processLine(buffer);
       }
 
       if (!assistantMounted && !reply) throw new Error("No reply received.");
       if (!temporaryMode) fetchChats();
     } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        if (!temporaryMode) fetchChats();
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+        // On explicit Stop, restore prior UI state to match server-side turn rollback
+        if (controller.signal.reason === "stop") {
+          setMessages(prevMessages);
+          setActiveChatId(prevActiveChatId);
+          setInput(trimmed);
+        }
         return;
       }
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -393,7 +465,7 @@ export function useChatWorkspace(userId?: string) {
       const trimmed = nextContent.trim();
       if (!trimmed) return;
       const priorMessages = messages.slice(0, index);
-      await sendMessage(trimmed, priorMessages);
+      await sendMessage(trimmed, priorMessages, index);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [loading, messages, model, activeChatId, temporaryMode]

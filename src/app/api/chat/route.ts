@@ -4,6 +4,7 @@ import { sanitizeOutputText } from "@/lib/agent/guardrails";
 import {
   createTextStream,
   resolveOrCreateChat,
+  rollbackAbortedTurn,
   saveAssistantReply,
 } from "@/lib/chatStream";
 import { getServerEnv } from "@/lib/env";
@@ -119,7 +120,7 @@ export async function POST(req: NextRequest) {
     const model = body.model || env.FREEAI_MODEL;
     const latestMessage = body.messages[body.messages.length - 1];
 
-    const activeChatId =
+    const chatTurn =
       body.temporary === true
         ? null
         : await resolveOrCreateChat({
@@ -127,13 +128,27 @@ export async function POST(req: NextRequest) {
             userId,
             model,
             latestMessage,
+            replaceFromIndex: body.replaceFromIndex,
           });
+    const activeChatId = chatTurn?.chatId ?? null;
+    let assistantSaved = false;
+
+    const persistReply = async (content: string) => {
+      if (!activeChatId || req.signal.aborted || assistantSaved) return;
+      assistantSaved = true;
+      await saveAssistantReply(activeChatId, userId, content);
+    };
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         const send = (event: StreamEvent) => {
-          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+          if (req.signal.aborted) return;
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+          } catch {
+            // Client already disconnected
+          }
         };
 
         try {
@@ -151,13 +166,7 @@ export async function POST(req: NextRequest) {
           // If input guardrail blocked the request, return refusal without calling the LLM
           if (agent.blockedMessage) {
             send({ type: "token", text: agent.blockedMessage });
-            if (activeChatId) {
-              await saveAssistantReply(
-                activeChatId,
-                userId,
-                agent.blockedMessage
-              );
-            }
+            await persistReply(agent.blockedMessage);
             return;
           }
 
@@ -211,21 +220,13 @@ export async function POST(req: NextRequest) {
               data?.choices?.[0]?.message?.content ?? "No reply received."
             );
             send({ type: "token", text: reply });
-            if (activeChatId) {
-              await saveAssistantReply(activeChatId, userId, reply);
-            }
+            await persistReply(reply);
           } else {
             const textStream = createTextStream({
               upstreamBody: upstream.body,
               signal: req.signal,
               onComplete: async (fullText) => {
-                if (activeChatId) {
-                  await saveAssistantReply(
-                    activeChatId,
-                    userId,
-                    sanitizeOutputText(fullText)
-                  );
-                }
+                await persistReply(sanitizeOutputText(fullText));
               },
             });
 
@@ -268,7 +269,19 @@ export async function POST(req: NextRequest) {
             });
           }
         } finally {
-          controller.close();
+          // If the user clicked Stop before reply finished saving, roll back the prompt too
+          if (req.signal.aborted && !assistantSaved) {
+            await rollbackAbortedTurn({
+              turn: chatTurn,
+              userId,
+              latestMessage,
+            });
+          }
+          try {
+            controller.close();
+          } catch {
+            // Stream may already be closed after client disconnect
+          }
         }
       },
     });

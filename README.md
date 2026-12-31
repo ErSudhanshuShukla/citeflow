@@ -41,7 +41,7 @@ flowchart LR
 | **PDF Upload** | `unpdf` (`src/app/api/documents/upload/route.ts`) | Serverless-friendly PDF text extraction on Vercel with zero external S3 storage cost, `%PDF` magic-byte check, strict `.pdf`/`.txt`/`.md` allowlist, and 4 MB cap. |
 | **Rate Limiting & Quotas** | `@upstash/ratelimit` + `@upstash/redis` (with local in-memory fallback) | Protects the free LLM tier on serverless deployments (`8 req/min` burst, `25 messages/day` UTC quota keyed by **SHA-256 email hash** to prevent delete/recreate reset, `5` docs cap, admin email exempt). |
 | **Validation & Errors** | `zod` + custom `AppError` hierarchy + `winston` | Rejects malformed payloads before DB/LLM calls, returns safe JSON errors with `Retry-After` on `429`, and logs structured server diagnostics (file logs skipped on Vercel). |
-| **Testing & Evals** | `vitest@5` (13 suites / 45 tests) + `npm run eval` | Fast TypeScript unit tests & eval suite covering RAG (`Recall@1=83%`, `Recall@3=100%`, `MRR=0.92`), tool routing (`100%`), guardrails (`100%` block / `0%` FPR), SSRF checks, validators, PDF upload rules, memory extraction, and SHA-256 quotas. |
+| **Testing & Evals** | `vitest@5` (13 suites / 49 tests) + `npm run eval` | Fast TypeScript unit tests & eval suite covering RAG (`Recall@1=83%`, `Recall@3=100%`, `MRR=0.92`), tool routing (`100%`), guardrails (`100%` block / `0%` FPR), stream stop/abort & edit truncation, SSRF checks, validators, PDF upload rules, memory extraction, and SHA-256 quotas. |
 
 ---
 
@@ -65,7 +65,7 @@ Each tool lives in its own focused, documented file:
 ### Chat Management, Sharing & Security
 - **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort toggle, `Ctrl+K` Search, **Temporary Chat** (zero DB writes), **Edit & resend** user messages, **clickable citation preview pills**, scroll-to-bottom button, tool-powered starter prompts, and offline/daily-limit status banner.
 - **Read-Only Sharing:** 1-click copy link (`/share/<shareId>`), `Shared links` table modal, instant revoke & revoke-all with confirmation dialogs, token regex validation before DB lookup.
-- **Full Data Control:** **`Clear all data`** (chats + shared links + Knowledge docs) and **`Delete account`** (wipes user profile + all owned data + signs out).
+- **Full Data Control:** **`Clear all data`** (chats + shared links + Knowledge docs + saved memories) and **`Delete account`** (wipes user profile + all owned data + signs out).
 - **Hardening:** Strict CSP & security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`), `userId` scoping on every query/mutation (IDOR-safe), SSRF redirect protection, and zero secrets in client bundles.
 - **Installable PWA:** Ships with `/manifest.webmanifest` and a minimal network-first service worker (`/sw.js`) so CiteFlow installs cleanly on mobile and desktop.
 
@@ -102,7 +102,7 @@ src/
     │   └── tools/                 # index.ts, types.ts + 14 single-file tools
     ├── rag.ts / memory.ts / rateLimit.ts / documentUpload.ts
     ├── chatStream.ts / errors.ts / env.ts / logger.ts / mongodb.ts / validators.ts
-    └── __tests__/                 # 13 Vitest suites (45 passing tests incl. evals)
+    └── __tests__/                 # 13 Vitest suites (49 passing tests incl. evals)
 ```
 
 ---
@@ -140,7 +140,7 @@ npm run dev
 Open `http://localhost:3000`.
 
 ```bash
-npm test                                               # 13 suites / 45 tests
+npm test                                               # 13 suites / 49 tests
 npm run eval                                           # RAG, router & guardrail eval suite
 npm run lint                                           # ESLint (0 errors/warnings)
 npx next typegen                                       # Generate Next.js route types

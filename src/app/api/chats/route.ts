@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/routeAuth";
 import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
 import KnowledgeDoc from "@/models/Document";
+import User from "@/models/User";
 
 interface SidebarChatProjection {
   _id: mongoose.Types.ObjectId;
@@ -105,7 +106,7 @@ export async function POST(req: NextRequest) {
 }
 
 // DELETE /api/chats — Delete all chats (+ shared links) owned by the signed-in user.
-// Pass ?includeDocs=true to also delete uploaded Knowledge documents.
+// Pass ?includeDocs=true to also delete uploaded Knowledge documents and saved memories.
 export async function DELETE(req: NextRequest) {
   try {
     const user = await requireUser();
@@ -118,6 +119,9 @@ export async function DELETE(req: NextRequest) {
     const docsResult = includeDocs
       ? await KnowledgeDoc.deleteMany({ userId: user.id })
       : null;
+    if (includeDocs) {
+      await User.findByIdAndUpdate(user.id, { $set: { memories: [] } });
+    }
 
     return NextResponse.json({
       deletedCount: chatResult.deletedCount,

@@ -84,38 +84,57 @@ export function HomeDialogs({
     <>
       {isSignedIn && (
         <>
-          <SearchChatsModal
-            key={String(searchOpen)}
-            open={searchOpen}
-            chats={chats}
-            onClose={onCloseSearch}
-            onSelectChat={onSelectChat}
-            onNewChat={onNewChat}
-          />
-          <SharedLinksModal
-            open={sharedLinksOpen}
-            chats={chats}
-            onClose={onCloseSharedLinks}
-            onRevokeShare={async (id) => {
-              await onRevokeShare(id);
-              onToast("Share link revoked");
-            }}
-            onRevokeAll={async () => {
-              await onRevokeAllShares();
-              onToast("All share links revoked");
-            }}
-          />
-          <DocumentsModal
-            key={docsResetKey}
-            open={docsOpen}
-            onClose={onCloseDocs}
-            onToast={onToast}
-          />
-          <MemoryModal
-            open={memoryOpen}
-            onClose={onCloseMemory}
-            onToast={onToast}
-          />
+          {searchOpen && (
+            <SearchChatsModal
+              open
+              chats={chats}
+              onClose={onCloseSearch}
+              onSelectChat={onSelectChat}
+              onNewChat={onNewChat}
+            />
+          )}
+          {sharedLinksOpen && (
+            <SharedLinksModal
+              open
+              chats={chats}
+              onClose={onCloseSharedLinks}
+              onRevokeShare={async (id) => {
+                try {
+                  await onRevokeShare(id);
+                  onToast("Share link revoked");
+                } catch (err) {
+                  onToast(
+                    err instanceof Error
+                      ? err.message
+                      : "Failed to revoke share link"
+                  );
+                }
+              }}
+              onRevokeAll={async () => {
+                try {
+                  await onRevokeAllShares();
+                  onToast("All share links revoked");
+                } catch (err) {
+                  onToast(
+                    err instanceof Error
+                      ? err.message
+                      : "Failed to revoke share links"
+                  );
+                }
+              }}
+            />
+          )}
+          {docsOpen && (
+            <DocumentsModal
+              key={docsResetKey}
+              open
+              onClose={onCloseDocs}
+              onToast={onToast}
+            />
+          )}
+          {memoryOpen && (
+            <MemoryModal open onClose={onCloseMemory} onToast={onToast} />
+          )}
         </>
       )}
 
@@ -142,7 +161,7 @@ export function HomeDialogs({
       <ConfirmDialog
         open={clearAllOpen}
         title="Clear all data?"
-        description="This will permanently delete all of your saved chats, shared links, and uploaded Knowledge documents. This action cannot be undone."
+        description="This will permanently delete all of your saved chats, shared links, Knowledge documents, and saved memories. This action cannot be undone."
         confirmLabel="Clear all data"
         loadingLabel="Clearing..."
         variant="danger"

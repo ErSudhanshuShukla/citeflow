@@ -20,6 +20,7 @@ export const chatRequestSchema = z.object({
   model: z.enum(ALLOWED_MODEL_IDS).optional(),
   chatId: z.string().nullable().optional(),
   temporary: z.boolean().optional(),
+  replaceFromIndex: z.number().int().min(0).max(99).optional(),
 });
 
 export const createChatSchema = z.object({

@@ -11,27 +11,76 @@ export function createChatTitle(firstPrompt: string): string {
   return clean.length > 56 ? `${clean.slice(0, 56).trim()}...` : clean;
 }
 
-// Find an existing chat owned by the user or auto-create a new one before streaming
+export interface ResolvedChatTurn {
+  chatId: string;
+  createdNew: boolean;
+  previousTitle?: string;
+  previousMessages?: ChatMessage[];
+}
+
+// Pure helper: keeps messages before `replaceFromIndex` and appends the edited prompt
+export function replaceMessagesFromIndex(
+  existing: ChatMessage[],
+  replaceFromIndex: number,
+  latestMessage: ChatMessage
+): ChatMessage[] {
+  const safeIndex = Math.max(0, Math.min(replaceFromIndex, existing.length));
+  return [...existing.slice(0, safeIndex), latestMessage];
+}
+
+// Find an existing chat owned by the user or auto-create a new one before streaming.
+// When `replaceFromIndex` is provided (Edit & resend), truncates older DB messages from that index.
 export async function resolveOrCreateChat({
   chatId,
   userId,
   model,
   latestMessage,
+  replaceFromIndex,
 }: {
   chatId?: string | null;
   userId: string;
   model: string;
   latestMessage: ChatMessage;
-}): Promise<string | null> {
+  replaceFromIndex?: number;
+}): Promise<ResolvedChatTurn | null> {
   try {
     await connectDB();
 
     if (chatId && mongoose.isValidObjectId(chatId)) {
+      const isEdit =
+        typeof replaceFromIndex === "number" && replaceFromIndex >= 0;
       const existing = await Chat.findOne({ _id: chatId, userId }).select(
-        "_id title"
+        isEdit ? "_id title messages" : "_id title"
       );
 
       if (existing) {
+        if (isEdit) {
+          const previousMessages = existing.messages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          }));
+          const nextMessages = replaceMessagesFromIndex(
+            previousMessages,
+            replaceFromIndex,
+            latestMessage
+          );
+          const $set: { model: string; messages: ChatMessage[]; title?: string } =
+            { model, messages: nextMessages };
+          if (
+            (replaceFromIndex === 0 || existing.title === "New chat") &&
+            latestMessage.role === "user"
+          ) {
+            $set.title = createChatTitle(latestMessage.content);
+          }
+          await Chat.updateOne({ _id: existing._id, userId }, { $set });
+          return {
+            chatId: existing._id.toString(),
+            createdNew: false,
+            previousTitle: existing.title,
+            previousMessages,
+          };
+        }
+
         const update: {
           $push: { messages: ChatMessage };
           $set: { model: string; title?: string };
@@ -45,7 +94,11 @@ export async function resolveOrCreateChat({
         }
 
         await Chat.updateOne({ _id: existing._id, userId }, update);
-        return existing._id.toString();
+        return {
+          chatId: existing._id.toString(),
+          createdNew: false,
+          previousTitle: existing.title,
+        };
       }
     }
 
@@ -58,11 +111,65 @@ export async function resolveOrCreateChat({
       model,
       messages: [latestMessage],
     });
-    return created._id.toString();
+    return { chatId: created._id.toString(), createdNew: true };
   } catch (err) {
     // Log DB issues without blocking the live AI response
     logger.error("Chat persistence error", { error: err, userId, chatId });
     return null;
+  }
+}
+
+// Reverts the pending user turn in MongoDB when the user presses Stop / aborts streaming
+export async function rollbackAbortedTurn({
+  turn,
+  userId,
+  latestMessage,
+}: {
+  turn: ResolvedChatTurn | null;
+  userId: string;
+  latestMessage: ChatMessage;
+}): Promise<void> {
+  if (!turn) return;
+  try {
+    await connectDB();
+    if (turn.createdNew) {
+      await Chat.deleteOne({ _id: turn.chatId, userId });
+      return;
+    }
+
+    if (turn.previousMessages) {
+      await Chat.updateOne(
+        { _id: turn.chatId, userId },
+        {
+          $set: {
+            messages: turn.previousMessages,
+            ...(turn.previousTitle ? { title: turn.previousTitle } : {}),
+          },
+        }
+      );
+      return;
+    }
+
+    const chat = await Chat.findOne({ _id: turn.chatId, userId }).select(
+      "messages title"
+    );
+    if (!chat || chat.messages.length === 0) return;
+    const last = chat.messages[chat.messages.length - 1];
+    if (last.role === "user" && last.content === latestMessage.content) {
+      await Chat.updateOne(
+        { _id: turn.chatId, userId },
+        {
+          $pop: { messages: 1 },
+          ...(turn.previousTitle ? { $set: { title: turn.previousTitle } } : {}),
+        }
+      );
+    }
+  } catch (err) {
+    logger.warn("Failed to roll back aborted chat turn", {
+      error: err,
+      userId,
+      chatId: turn.chatId,
+    });
   }
 }
 
@@ -85,7 +192,7 @@ export async function saveAssistantReply(
   }
 }
 
-// Converts an OpenAI-compatible SSE stream into plain-text deltas and saves on finish/abort
+// Converts an OpenAI-compatible SSE stream into plain-text deltas and saves only when finished (never on stop/abort)
 export function createTextStream({
   upstreamBody,
   signal,
@@ -98,6 +205,15 @@ export function createTextStream({
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const reader = upstreamBody.getReader();
+  let cancelled = false;
+
+  const closeQuietly = (controller: ReadableStreamDefaultController) => {
+    try {
+      controller.close();
+    } catch {
+      // Stream may already be closed or cancelled
+    }
+  };
 
   return new ReadableStream({
     async start(controller) {
@@ -106,7 +222,7 @@ export function createTextStream({
       let saved = false;
 
       const persistOnce = async () => {
-        if (saved) return;
+        if (saved || cancelled || signal.aborted) return;
         saved = true;
         await onComplete(accumulated);
       };
@@ -115,6 +231,10 @@ export function createTextStream({
         while (true) {
           const { value, done } = await reader.read();
           if (done) break;
+          if (cancelled || signal.aborted) {
+            closeQuietly(controller);
+            return;
+          }
 
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n");
@@ -127,7 +247,7 @@ export function createTextStream({
             const payload = line.slice(5).trim();
             if (payload === "[DONE]") {
               await persistOnce();
-              controller.close();
+              closeQuietly(controller);
               return;
             }
 
@@ -145,16 +265,20 @@ export function createTextStream({
         }
 
         await persistOnce();
-        controller.close();
+        closeQuietly(controller);
       } catch (err) {
+        if (cancelled || signal.aborted) {
+          closeQuietly(controller);
+          return;
+        }
         await persistOnce();
-        if (signal.aborted) controller.close();
-        else controller.error(err);
+        controller.error(err);
       } finally {
         reader.releaseLock();
       }
     },
     cancel() {
+      cancelled = true;
       reader.cancel().catch(() => {});
     },
   });

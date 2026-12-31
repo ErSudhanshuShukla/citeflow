@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { traceable } from "langsmith/traceable";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
 import { connectDB } from "@/lib/mongodb";
@@ -19,9 +20,10 @@ const runPastChatSearch = traceable(
   ): Promise<RetrievedChunk[]> => {
     await connectDB();
 
-    const filter = excludeChatId
-      ? { userId, _id: { $ne: excludeChatId } }
-      : { userId };
+    const filter =
+      excludeChatId && mongoose.isValidObjectId(excludeChatId)
+        ? { userId, _id: { $ne: excludeChatId } }
+        : { userId };
 
     const chats = await Chat.find(filter)
       .select("_id title messages")

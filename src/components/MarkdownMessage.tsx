@@ -64,7 +64,19 @@ export const MarkdownMessage = memo(function MarkdownMessage({
   showCopy?: boolean;
 }) {
   const [copiedReply, setCopiedReply] = useState(false);
-  const [activeSource, setActiveSource] = useState<SourceCitation | null>(null);
+  const [selectedSource, setSelectedSource] = useState<SourceCitation | null>(
+    null
+  );
+  // Derive match against current sources so switching chats never shows a stale preview box
+  const activeSource =
+    selectedSource && sources
+      ? (sources.find(
+          (src) =>
+            src.number === selectedSource.number &&
+            src.title === selectedSource.title &&
+            src.snippet === selectedSource.snippet
+        ) ?? null)
+      : null;
 
   async function handleCopyReply() {
     try {
@@ -179,8 +191,12 @@ export const MarkdownMessage = memo(function MarkdownMessage({
                   key={src.number}
                   type="button"
                   onClick={() =>
-                    setActiveSource((prev) =>
-                      prev?.number === src.number ? null : src
+                    setSelectedSource((prev) =>
+                      prev &&
+                      prev.number === src.number &&
+                      prev.snippet === src.snippet
+                        ? null
+                        : src
                     )
                   }
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${

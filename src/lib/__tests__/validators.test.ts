@@ -30,6 +30,19 @@ describe("validators", () => {
         model: "invalid/model",
       })
     ).toThrow(BadRequestError);
+
+    expect(
+      parseOrThrow(chatRequestSchema, {
+        messages: [{ role: "user", content: "Edited" }],
+        replaceFromIndex: 2,
+      }).replaceFromIndex
+    ).toBe(2);
+    expect(() =>
+      parseOrThrow(chatRequestSchema, {
+        messages: [{ role: "user", content: "Edited" }],
+        replaceFromIndex: -1,
+      })
+    ).toThrow(BadRequestError);
   });
 
   it("validates chat create and update payloads", () => {

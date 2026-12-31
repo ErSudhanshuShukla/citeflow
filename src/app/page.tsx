@@ -202,7 +202,7 @@ export default function HomePage() {
       await chat.clearAllChats(true);
       setDocsResetKey((prev) => prev + 1);
       refreshGreeting();
-      showToast("All chats, links, and documents cleared");
+      showToast("All chats, links, documents, and memories cleared");
     } catch (err) {
       chat.setError(
         err instanceof Error ? err.message : "Failed to clear user data."
