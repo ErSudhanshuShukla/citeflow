@@ -9,6 +9,7 @@ export interface AgentStep {
   label: string;
   detail?: string;
   status: AgentStepStatus;
+  durationMs?: number;
 }
 
 export interface SourceCitation {

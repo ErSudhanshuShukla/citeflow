@@ -28,12 +28,35 @@ import { buildRagSystemContext, type RetrievedChunk } from "@/lib/rag";
 import User from "@/models/User";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
-const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant.
+const DEFAULT_SYSTEM_PROMPT =
+  "You are CiteFlow, a helpful, concise AI assistant. Answer the user directly using any reference context provided below. Do not output tool/function call syntax.";
 
-Your built-in tools (run automatically by the server when relevant):
-${TOOL_REGISTRY.map((t) => `- ${t.name}: ${t.description}`).join("\n")}
+const TOOL_REASONS: Record<string, string> = {
+  calculator: "detected math expression",
+  unit_converter: "detected unit conversion",
+  text_stats: "requested word/character stats",
+  dev_utils: "requested dev utility",
+  timezone: "asked time for a city/zone",
+  current_datetime: "asked current date/time",
+  dictionary: "asked word definition",
+  github_repo: "detected GitHub repo",
+  weather: "asked live weather",
+  news: "asked live headlines",
+  web_search: "needed web/Wikipedia summary",
+  web_fetch: "detected URL to read",
+  search_past_chats: "referenced earlier chats",
+  search_knowledge: "checking saved notes & PDFs",
+};
 
-When the user asks what tools or capabilities you have, list these clearly.`;
+const CAPABILITIES_QUERY_PATTERN =
+  /\b(what tools|which tools|your tools|available tools|capabilities|what can you do|kya kar sakte|kaunse tools|konse tools)\b/i;
+
+function buildCapabilitiesPrompt(): string {
+  const list = TOOL_REGISTRY.map(
+    (t) => `- ${t.name.replace(/_/g, " ")}: ${t.description}`
+  ).join("\n");
+  return `When asked about your capabilities, mention these built-in features:\n${list}`;
+}
 
 const AgentState = Annotation.Root({
   messages: Annotation<ChatMessage[]>(),
@@ -124,8 +147,10 @@ export async function runCiteFlowAgent({
 
   const graph = new StateGraph(AgentState)
     .addNode("input_guard", async (state) => {
+      const startedAt = Date.now();
       emit({ id: "guard", label: "Checking safety", status: "running" });
       const check = await tracedInputGuard(state.query);
+      const durationMs = Date.now() - startedAt;
 
       if (!check.allowed) {
         emit({
@@ -133,6 +158,7 @@ export async function runCiteFlowAgent({
           label: "Blocked unsafe request",
           detail: check.blockReason,
           status: "error",
+          durationMs,
         });
         return {
           blocked: true,
@@ -144,13 +170,14 @@ export async function runCiteFlowAgent({
       const redactionNote =
         check.redactions.length > 0
           ? `Redacted ${check.redactions.join(", ")}`
-          : "Safe";
+          : "Passed safety checks";
 
       emit({
         id: "guard",
         label: "Checked safety",
         detail: redactionNote,
         status: "done",
+        durationMs,
       });
 
       if (check.sanitizedQuery !== state.query) {
@@ -170,6 +197,7 @@ export async function runCiteFlowAgent({
       return { blocked: false, blockedMessage: null };
     })
     .addNode("router", async (state) => {
+      const startedAt = Date.now();
       emit({
         id: "route",
         label: "Analyzing request",
@@ -183,21 +211,32 @@ export async function runCiteFlowAgent({
         activeChatId: state.activeChatId,
       };
       const includeOwnerInfo = isOwnerQuery(state.messages);
-      const selectedTools = TOOL_REGISTRY.filter((t) => t.shouldRun(ctx)).map(
-        (t) => t.name
-      );
+      const matchedTools = TOOL_REGISTRY.filter((t) => t.shouldRun(ctx));
+      const selectedTools = matchedTools.map((t) => t.name);
 
       const detailParts: string[] = [];
-      if (includeOwnerInfo) detailParts.push("Owner profile");
-      if (selectedTools.length > 0) {
-        detailParts.push(`${selectedTools.length} tool${selectedTools.length === 1 ? "" : "s"} selected`);
+      if (includeOwnerInfo) detailParts.push("Owner profile (asked about CiteFlow)");
+      if (matchedTools.length > 0) {
+        detailParts.push(
+          matchedTools
+            .map((t) => {
+              const name = t.name.replace(/_/g, " ");
+              const reason = TOOL_REASONS[t.name];
+              return reason ? `${name} (${reason})` : name;
+            })
+            .join(" · ")
+        );
       }
 
       emit({
         id: "route",
         label: "Analyzed request",
-        detail: detailParts.length > 0 ? detailParts.join(" · ") : "Direct answer",
+        detail:
+          detailParts.length > 0
+            ? `Selected: ${detailParts.join(" · ")}`
+            : "No tools needed — answering directly",
         status: "done",
+        durationMs: Date.now() - startedAt,
       });
 
       return { includeOwnerInfo, selectedTools };
@@ -221,6 +260,7 @@ export async function runCiteFlowAgent({
       await Promise.all(
         toolsToRun.map(async (tool) => {
           const stepId = `tool-${tool.name}`;
+          const startedAt = Date.now();
           emit({
             id: stepId,
             label: tool.label,
@@ -229,8 +269,15 @@ export async function runCiteFlowAgent({
 
           try {
             const res = await tool.execute(ctx);
+            const durationMs = Date.now() - startedAt;
             if (!res) {
-              emit({ id: stepId, label: tool.label, status: "skipped" });
+              emit({
+                id: stepId,
+                label: tool.label,
+                detail: "No match",
+                status: "skipped",
+                durationMs,
+              });
               return;
             }
             results.push(res);
@@ -242,6 +289,7 @@ export async function runCiteFlowAgent({
               label: res.label,
               detail: res.detail,
               status: "done",
+              durationMs,
             });
           } catch (err) {
             logger.warn("Agent tool failed", { tool: tool.name, error: err });
@@ -250,6 +298,7 @@ export async function runCiteFlowAgent({
               label: tool.label,
               detail: "Skipped (unavailable)",
               status: "error",
+              durationMs: Date.now() - startedAt,
             });
           }
         })
@@ -306,7 +355,15 @@ export async function runCiteFlowAgent({
       }
     })
     .addNode("prepare_prompt", async (state) => {
+      const startedAt = Date.now();
       const blocks: string[] = [DEFAULT_SYSTEM_PROMPT];
+      const contextNotes: string[] = [];
+
+      // Only list built-in capabilities when asked (prevents free models from echoing tool names)
+      if (CAPABILITIES_QUERY_PATTERN.test(state.query)) {
+        blocks.push(buildCapabilitiesPrompt());
+        contextNotes.push("tool overview");
+      }
 
       // Always-on persistent User Memory (skipped in Temporary Chat mode)
       if (!state.temporary) {
@@ -344,7 +401,12 @@ export async function runCiteFlowAgent({
             const memoryBlock = buildMemorySystemContext(
               user.memories.map((m) => m.content)
             );
-            if (memoryBlock) blocks.push(memoryBlock);
+            if (memoryBlock) {
+              blocks.push(memoryBlock);
+              contextNotes.push(
+                `${user.memories.length} memor${user.memories.length === 1 ? "y" : "ies"}`
+              );
+            }
           }
         } catch (memErr) {
           logger.warn("User memory load/save skipped", { error: memErr });
@@ -353,16 +415,39 @@ export async function runCiteFlowAgent({
 
       if (state.includeOwnerInfo) {
         blocks.push(OWNER_SYSTEM_INFO);
+        contextNotes.push("owner info");
       }
 
+      let toolBlocksAdded = 0;
       for (const toolResult of state.toolResults) {
         if (toolResult.contextBlock) {
           blocks.push(toolResult.contextBlock);
+          toolBlocksAdded += 1;
         }
+      }
+      if (toolBlocksAdded > 0) {
+        contextNotes.push(
+          `${toolBlocksAdded} tool result${toolBlocksAdded === 1 ? "" : "s"}`
+        );
       }
 
       const ragBlock = buildRagSystemContext(state.ragChunks);
-      if (ragBlock) blocks.push(ragBlock);
+      if (ragBlock) {
+        blocks.push(ragBlock);
+        contextNotes.push(
+          `${state.ragChunks.length} RAG source${state.ragChunks.length === 1 ? "" : "s"}`
+        );
+      }
+
+      if (contextNotes.length > 0) {
+        emit({
+          id: "context",
+          label: "Prepared context",
+          detail: `Injected ${contextNotes.join(" · ")}`,
+          status: "done",
+          durationMs: Date.now() - startedAt,
+        });
+      }
 
       return { systemPrompt: blocks.join("\n\n") };
     })

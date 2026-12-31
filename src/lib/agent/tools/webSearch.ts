@@ -2,6 +2,10 @@ import { traceable } from "langsmith/traceable";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
 import { extractWebSearchQuery } from "@/lib/agent/helpers/web";
 
+const FETCH_HEADERS = {
+  "User-Agent": "CiteFlow/1.0 (https://github.com/ErSudhanshuShukla/citeflow)",
+};
+
 /**
  * Web Search Tool — looks up live topic summaries via DuckDuckGo Instant Answer,
  * falling back to Wikipedia REST summaries for entity/concept queries.
@@ -20,7 +24,7 @@ export const webSearchTool: AgentTool = {
       // 1. Primary: DuckDuckGo Instant Answer API (keyless)
       const ddgRes = await fetch(
         `https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`,
-        { signal: AbortSignal.timeout(5000) }
+        { headers: FETCH_HEADERS, signal: AbortSignal.timeout(5000) }
       ).catch(() => null);
 
       if (ddgRes?.ok) {
@@ -56,7 +60,7 @@ export const webSearchTool: AgentTool = {
       // 2. Fallback: Wikipedia summary API
       const wikiRes = await fetch(
         `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q.replace(/\s+/g, "_"))}`,
-        { signal: AbortSignal.timeout(5000) }
+        { headers: FETCH_HEADERS, signal: AbortSignal.timeout(5000) }
       ).catch(() => null);
 
       if (wikiRes?.ok) {

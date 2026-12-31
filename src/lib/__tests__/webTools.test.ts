@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeWeatherCode,
   extractDictionaryWord,
   extractGitHubRepo,
+  extractNewsQuery,
   extractTimezone,
+  extractWeatherLocation,
   extractWebSearchQuery,
   formatTimeInZone,
+  parseRssHeadlines,
 } from "@/lib/agent/helpers/web";
 
 describe("webTools helpers", () => {
@@ -43,6 +47,33 @@ describe("webTools helpers", () => {
       "Next.js App Router"
     );
     expect(extractWebSearchQuery("google LangGraph?")).toBe("LangGraph");
+    expect(extractWebSearchQuery("summary of youtube from wikipedia")).toBe(
+      "youtube"
+    );
+    expect(extractWebSearchQuery("React on wikipedia")).toBe("React");
     expect(extractWebSearchQuery("tell me a joke")).toBeNull();
+  });
+
+  it("extracts weather locations and decodes WMO codes", () => {
+    expect(extractWeatherLocation("What is the weather in Mumbai today?")).toBe(
+      "Mumbai"
+    );
+    expect(extractWeatherLocation("mausam")).toBe("New Delhi");
+    expect(extractWeatherLocation("hello")).toBeNull();
+    expect(describeWeatherCode(0)).toBe("Clear sky");
+    expect(describeWeatherCode(61)).toBe("Rain");
+    expect(describeWeatherCode(95)).toBe("Thunderstorm");
+  });
+
+  it("extracts news topics and parses RSS headlines", () => {
+    expect(extractNewsQuery("latest news in Lucknow")).toBe("Lucknow");
+    expect(extractNewsQuery("breaking news")).toBe("India");
+    expect(extractNewsQuery("how are you")).toBeNull();
+
+    const xml = `<rss><channel><item><title><![CDATA[AI &amp; Next.js 16]]></title><link>https://example.com</link><pubDate>Thu, 31 Dec 2026</pubDate></item></channel></rss>`;
+    const items = parseRssHeadlines(xml, 5);
+    expect(items).toHaveLength(1);
+    expect(items[0].title).toBe("AI & Next.js 16");
+    expect(items[0].link).toBe("https://example.com");
   });
 });

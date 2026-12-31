@@ -45,17 +45,18 @@ export const knowledgeSearchTool: AgentTool = {
   name: "search_knowledge",
   label: "Searching Knowledge",
   description: "Hybrid BM25 + Cosine RAG search over user notes and PDFs.",
-  shouldRun: (ctx) => !ctx.temporary && ctx.query.trim().length > 2,
+  shouldRun: (ctx) => {
+    if (ctx.temporary) return false;
+    const trimmed = ctx.query.trim();
+    if (trimmed.length <= 2) return false;
+    // Skip RAG on pure arithmetic/numeric expressions (e.g. "2+3", "42 * 18")
+    return /[a-zA-Z]{2,}/.test(trimmed);
+  },
   execute: async (ctx: ToolContext): Promise<ToolResult | null> => {
     const chunks = await runKnowledgeSearch(ctx.query, ctx.userId);
     if (chunks.length === 0) {
-      return {
-        name: "search_knowledge",
-        label: "Searched Knowledge",
-        detail: "No matching notes",
-        contextBlock: "",
-        chunks: [],
-      };
+      // Skip noise in AgentSteps when no docs match a casual query
+      return null;
     }
 
     const uniqueDocs = new Set(chunks.map((c) => c.docTitle)).size;

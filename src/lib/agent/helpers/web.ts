@@ -78,8 +78,119 @@ export function extractGitHubRepo(query: string): string | null {
 }
 
 export function extractWebSearchQuery(query: string): string | null {
-  const match = query.match(
-    /^\s*(?:search(?: the web)?(?: for)?|look up|lookup|google|find info on|web search)\s*[:\-]?\s*(.{3,160})$/i
+  const trimmed = query.trim();
+
+  // Explicit search prefixes: "search X", "google X", "look up X", "wiki X"
+  const prefixMatch = trimmed.match(
+    /^(?:search(?: the web)?(?: for)?|look up|lookup|google|find info on|web search|wikipedia|wiki)\s*[:\-]?\s*(.{2,160})$/i
   );
-  return match ? match[1].trim().replace(/[?]+$/, "") : null;
+  if (prefixMatch?.[1]) {
+    return prefixMatch[1].trim().replace(/[?]+$/, "");
+  }
+
+  // Natural Wikipedia / web summary phrasing: "summary of YouTube from wikipedia"
+  const wikiMatch = trimmed.match(
+    /\b(?:summary|overview|info|information|details?|tell me about|about)\s+(?:of|on|for|about)?\s*(.+?)\s+(?:from|on|via)\s+(?:wikipedia|wiki|the web|web)\b/i
+  );
+  if (wikiMatch?.[1]) {
+    return wikiMatch[1].trim().replace(/[?.,!]+$/, "");
+  }
+
+  // Trailing Wikipedia phrasing: "YouTube wikipedia summary" / "LangGraph on wikipedia"
+  const trailingWiki = trimmed.match(
+    /^(.+?)\s+(?:on\s+)?(?:wikipedia|wiki)(?:\s+summary)?[?!.]*$/i
+  );
+  if (trailingWiki?.[1]) {
+    const cleaned = trailingWiki[1]
+      .replace(/^(?:summary|overview|info)\s+(?:of|on|for)\s+/i, "")
+      .trim();
+    if (cleaned.length >= 2) return cleaned;
+  }
+
+  return null;
+}
+
+export function extractWeatherLocation(query: string): string | null {
+  if (!/\b(weather|temperature|forecast|mausam|temp)\b/i.test(query)) {
+    return null;
+  }
+
+  const inMatch = query.match(
+    /\b(?:weather|temperature|forecast|mausam|temp)(?:\s+in|\s+for|\s+at|\s+of)?\s+([a-zA-Z][a-zA-Z\s,.-]{1,40})/i
+  );
+  if (inMatch?.[1]) {
+    const cleaned = inMatch[1]
+      .replace(/\b(today|now|right now|currently|please)\b/gi, "")
+      .replace(/[?!.,]+$/, "")
+      .trim();
+    if (cleaned.length >= 2) return cleaned;
+  }
+
+  // Fallback for "weather?" or "aaj ka mausam" with no explicit city
+  return "New Delhi";
+}
+
+export function describeWeatherCode(code: number): string {
+  if (code === 0) return "Clear sky";
+  if (code === 1 || code === 2) return "Partly cloudy";
+  if (code === 3) return "Overcast";
+  if (code === 45 || code === 48) return "Foggy";
+  if (code >= 51 && code <= 57) return "Drizzle";
+  if (code >= 61 && code <= 67) return "Rain";
+  if (code >= 71 && code <= 77) return "Snow";
+  if (code >= 80 && code <= 82) return "Rain showers";
+  if (code >= 85 && code <= 86) return "Snow showers";
+  if (code >= 95) return "Thunderstorm";
+  return "Unknown conditions";
+}
+
+export function extractNewsQuery(query: string): string | null {
+  if (!/\b(news|headlines?|khabar|breaking news)\b/i.test(query)) {
+    return null;
+  }
+
+  const match = query.match(
+    /\b(?:news|headlines?|khabar)(?:\s+(?:in|for|from|about|of|on))?\s+([a-zA-Z0-9][a-zA-Z0-9\s,.-]{1,50})/i
+  );
+  if (match?.[1]) {
+    const cleaned = match[1]
+      .replace(/\b(today|now|latest|top|please|updates?)\b/gi, "")
+      .replace(/[?!.,]+$/, "")
+      .trim();
+    if (cleaned.length >= 2) return cleaned;
+  }
+
+  // Default to India top news when no city/region/topic is specified
+  return "India";
+}
+
+export interface RssHeadline {
+  title: string;
+  link: string;
+  pubDate: string;
+}
+
+export function parseRssHeadlines(xml: string, limit = 5): RssHeadline[] {
+  const items: RssHeadline[] = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = itemRegex.exec(xml)) !== null && items.length < limit) {
+    const block = match[1];
+    const titleRaw = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i)?.[1] ?? "";
+    const link = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1]?.trim() ?? "";
+    const pubDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() ?? "";
+
+    const title = titleRaw
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .trim();
+
+    if (title) items.push({ title, link, pubDate });
+  }
+
+  return items;
 }

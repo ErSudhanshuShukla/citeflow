@@ -8,19 +8,33 @@ interface AgentStepsProps {
   steps: AgentStep[];
 }
 
+function formatDuration(ms?: number): string | null {
+  if (typeof ms !== "number" || ms <= 0) return null;
+  if (ms < 1000) return `${ms}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
 // Compact ChatGPT-style collapsible process trace shown above assistant messages
 export function AgentSteps({ steps }: AgentStepsProps) {
   const [expanded, setExpanded] = useState(false);
 
-  if (steps.length === 0) return null;
+  // Hide skipped no-op steps in the summary unless the user expands
+  const visibleSteps = steps.filter((s) => s.status !== "skipped");
+  if (visibleSteps.length === 0) return null;
 
-  const activeStep = steps.find((s) => s.status === "running");
+  const activeStep = visibleSteps.find((s) => s.status === "running");
   const isRunning = Boolean(activeStep);
-  const completedCount = steps.filter((s) => s.status === "done").length;
+  const totalMs = visibleSteps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
+  const totalLabel = formatDuration(totalMs);
+
+  const toolSteps = visibleSteps.filter((s) => s.id.startsWith("tool-"));
+  const primaryTool = toolSteps[toolSteps.length - 1];
 
   const summary = isRunning
     ? `${activeStep!.label}...`
-    : `${completedCount} step${completedCount === 1 ? "" : "s"}`;
+    : primaryTool
+      ? `${primaryTool.label}${totalLabel ? ` · ${totalLabel}` : ""}`
+      : `Thought${totalLabel ? ` for ${totalLabel}` : ""}`;
 
   return (
     <div className="mb-2">
@@ -45,27 +59,35 @@ export function AgentSteps({ steps }: AgentStepsProps) {
 
       {expanded && (
         <ul className="animate-fade-in mt-1.5 ml-1.5 flex flex-col gap-2 border-l border-white/10 pl-3.5">
-          {steps.map((step) => (
-            <li key={step.id} className="text-xs leading-relaxed">
-              <div className="flex items-center gap-2">
-                {step.status === "running" ? (
-                  <span className="size-1.5 animate-pulse rounded-full bg-white" />
-                ) : step.status === "done" ? (
-                  <span className="size-1.5 rounded-full bg-emerald-400" />
-                ) : step.status === "error" ? (
-                  <span className="size-1.5 rounded-full bg-red-400" />
-                ) : (
-                  <span className="size-1.5 rounded-full bg-white/30" />
+          {visibleSteps.map((step) => {
+            const stepTime = formatDuration(step.durationMs);
+            return (
+              <li key={step.id} className="text-xs leading-relaxed">
+                <div className="flex items-center gap-2">
+                  {step.status === "running" ? (
+                    <span className="size-1.5 animate-pulse rounded-full bg-white" />
+                  ) : step.status === "done" ? (
+                    <span className="size-1.5 rounded-full bg-emerald-400" />
+                  ) : (
+                    <span className="size-1.5 rounded-full bg-red-400" />
+                  )}
+                  <span className="font-medium text-[#d4d4d4]">
+                    {step.label}
+                  </span>
+                  {stepTime && (
+                    <span className="text-[10px] tabular-nums text-[#7a7a7a]">
+                      {stepTime}
+                    </span>
+                  )}
+                </div>
+                {step.detail && (
+                  <p className="ml-3.5 text-[11px] text-[#8e8e8e]">
+                    {step.detail}
+                  </p>
                 )}
-                <span className="font-medium text-[#d4d4d4]">{step.label}</span>
-              </div>
-              {step.detail && (
-                <p className="ml-3.5 text-[11px] text-[#8e8e8e]">
-                  {step.detail}
-                </p>
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

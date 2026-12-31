@@ -177,6 +177,7 @@ export async function POST(req: NextRequest) {
           }
 
           // 2. Stream LLM response using existing fallback logic
+          const genStartedAt = Date.now();
           send({
             type: "step",
             step: {
@@ -237,12 +238,17 @@ export async function POST(req: NextRequest) {
             }
           }
 
+          const usedLabel =
+            FREEAI_MODELS.find((m) => m.id === usedModel)?.label ?? usedModel;
+
           send({
             type: "step",
             step: {
               id: "generate",
               label: "Wrote answer",
+              detail: usedLabel + (usedModel !== model ? " (fallback)" : ""),
               status: "done",
+              durationMs: Date.now() - genStartedAt,
             },
           });
         } catch (err) {
