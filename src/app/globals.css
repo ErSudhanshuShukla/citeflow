@@ -6,12 +6,6 @@
   color-scheme: dark;
 }
 
-@media (min-width: 768px) {
-  :root {
-    --background: #212121;
-  }
-}
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

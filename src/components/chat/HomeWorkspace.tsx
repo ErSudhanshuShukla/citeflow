@@ -336,7 +336,7 @@ export function HomeWorkspace() {
   );
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
+    <div className="flex h-dvh w-full overflow-hidden bg-black text-[#ececec]">
       {(isSignedIn || isWorkspacePending) && (
         <Sidebar
           isSignedIn={isSignedIn}
@@ -367,7 +367,7 @@ export function HomeWorkspace() {
         />
       )}
 
-      <div className="flex h-dvh min-w-0 flex-1 flex-col bg-black md:bg-[#212121]">
+      <div className="flex h-dvh min-w-0 flex-1 flex-col bg-black">
         <ChatHeader
           isSignedIn={isSignedIn}
           canShare={canShare}
@@ -446,7 +446,7 @@ export function HomeWorkspace() {
               </div>
             </main>
 
-            <footer className="relative shrink-0 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:bg-[#212121]">
+            <footer className="relative shrink-0 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
               {showScrollDown && (
                 <button
                   type="button"

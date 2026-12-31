@@ -72,7 +72,7 @@ export function ChatComposer({
 
   return (
     <form onSubmit={onSubmit} className="mx-auto w-full max-w-3xl">
-      <div className="flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-[#1f1f1f] px-4 py-2.5 shadow-lg shadow-black/30 transition focus-within:border-white/20 md:bg-[#303030]">
+      <div className="flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-[#1f1f1f] px-4 py-2.5 shadow-lg shadow-black/30 transition focus-within:border-white/20">
         <textarea
           ref={textareaRef}
           rows={1}

@@ -78,10 +78,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(max-width: 767px)", color: "#000000" },
-    { media: "(min-width: 768px)", color: "#212121" },
-  ],
+  themeColor: "#000000",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -90,7 +87,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-black text-[#ececec] flex flex-col md:bg-[#212121]">
+      <body className="min-h-full bg-black text-[#ececec] flex flex-col">
         <SplashScreen />
         <Providers>{children}</Providers>
       </body>

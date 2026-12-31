@@ -22,7 +22,7 @@ export function WorkspaceSkeleton() {
 
       {/* Matches real ChatComposer exact height, radius, and bottom control row */}
       <div className="mx-auto w-full max-w-3xl">
-        <div className="flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-[#1f1f1f] px-4 py-2.5 md:bg-[#303030]">
+        <div className="flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-[#1f1f1f] px-4 py-2.5">
           <div className="h-7 w-28 animate-pulse rounded-lg bg-white/6" />
           <div className="flex items-center justify-end gap-2">
             <div className="h-8 w-24 animate-pulse rounded-full bg-white/6" />

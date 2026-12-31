@@ -3,7 +3,7 @@ import { CiteFlowLogo } from "@/components/ui/CiteFlowLogo";
 
 export default function NotFound() {
   return (
-    <main className="animate-fade-in flex min-h-dvh flex-col items-center justify-center bg-[#212121] px-4 text-center text-[#ececec]">
+    <main className="animate-fade-in flex min-h-dvh flex-col items-center justify-center bg-black px-4 text-center text-[#ececec]">
       <CiteFlowLogo className="mb-5 size-12 text-white" />
       <p className="text-sm font-medium tracking-widest text-[#8e8e8e]">404</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">

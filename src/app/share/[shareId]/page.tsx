@@ -66,7 +66,7 @@ async function SharedChatContent({
 
   if (!chat) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-[#212121] px-4 text-center text-[#ececec]">
+      <div className="flex min-h-dvh flex-col items-center justify-center bg-black px-4 text-center text-[#ececec]">
         <CiteFlowLogo className="mb-4 size-10 text-white" />
         <h1 className="text-xl font-semibold text-white">
           Shared chat not found
@@ -88,9 +88,9 @@ async function SharedChatContent({
     FREEAI_MODELS.find((m) => m.id === chat.model)?.label ?? chat.model;
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-black text-[#ececec]">
       {/* Fixed header matching main workspace height & style */}
-      <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/6 bg-black px-4 md:h-14 md:bg-[#212121]">
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/6 bg-black px-4 md:h-14">
         <Link href="/" className="flex items-center gap-2 text-white">
           <CiteFlowLogo className="size-5.5 md:size-5" />
           <span className="text-[17px] font-semibold tracking-tight md:text-[15px]">
@@ -134,7 +134,7 @@ async function SharedChatContent({
       </main>
 
       {/* Fixed footer matching main workspace safe-area spacing */}
-      <footer className="shrink-0 border-t border-white/6 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 text-center text-[11px] text-[#8e8e8e] md:bg-[#212121]">
+      <footer className="shrink-0 border-t border-white/6 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 text-center text-[11px] text-[#8e8e8e]">
         This is a read-only shared chat from CiteFlow.{" "}
         <Link
           href="/"
@@ -151,7 +151,7 @@ export default function SharedChatPage({ params }: SharedPageProps) {
   return (
     <Suspense
       fallback={
-        <div className="flex h-dvh w-full flex-col overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
+        <div className="flex h-dvh w-full flex-col overflow-hidden bg-black text-[#ececec]">
           <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/6 px-4 md:h-14">
             <div className="flex items-center gap-2 text-white">
               <CiteFlowLogo className="size-5.5 md:size-5" />

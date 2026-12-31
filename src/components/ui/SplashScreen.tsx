@@ -34,7 +34,7 @@ export function SplashScreen() {
   return (
     <div
       aria-hidden="true"
-      className={`fixed inset-0 z-100 flex flex-col items-center justify-center bg-black transition-opacity duration-350 ease-out md:bg-[#171717] ${
+      className={`fixed inset-0 z-100 flex flex-col items-center justify-center bg-black transition-opacity duration-350 ease-out ${
         fading ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
