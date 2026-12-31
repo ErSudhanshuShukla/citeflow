@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { runCiteFlowAgent } from "@/agent/graph";
 import { sanitizeOutputText } from "@/agent/guardrails";
 import {
@@ -84,6 +84,7 @@ export async function POST(req: NextRequest) {
         assistantContent,
         replaceFromIndex: body.replaceFromIndex,
         sanitizedUserMessage: sanitizedUserText,
+        scheduleBackground: (task) => after(task),
       });
       if (savedId) {
         activeChatId = savedId;

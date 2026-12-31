@@ -119,6 +119,7 @@ export async function persistCompletedTurn({
   assistantContent,
   replaceFromIndex,
   sanitizedUserMessage,
+  scheduleBackground,
 }: {
   chatId?: string | null;
   userId: string;
@@ -127,6 +128,7 @@ export async function persistCompletedTurn({
   assistantContent: string;
   replaceFromIndex?: number;
   sanitizedUserMessage?: string;
+  scheduleBackground?: (task: () => Promise<void>) => void;
 }): Promise<string | null> {
   const trimmedReply = assistantContent.trim();
   if (!trimmedReply) return null;
@@ -206,21 +208,32 @@ export async function persistCompletedTurn({
       savedChatId = created._id.toString();
     }
 
-    void refreshChatSummary(savedChatId, userId).catch((err) => {
-      logger.warn("Skipped chat summary refresh", {
-        error: err,
-        userId,
-        chatId: savedChatId,
-      });
-    });
+    const runBackground = async () => {
+      await Promise.allSettled([
+        refreshChatSummary(savedChatId, userId).catch((err) => {
+          logger.warn("Skipped chat summary refresh", {
+            error: err,
+            userId,
+            chatId: savedChatId,
+          });
+        }),
+        ...(sanitizedUserMessage
+          ? [
+              refreshUserMemories(userId, sanitizedUserMessage).catch((err) => {
+                logger.warn("Skipped background memory extraction", {
+                  error: err,
+                  userId,
+                });
+              }),
+            ]
+          : []),
+      ]);
+    };
 
-    if (sanitizedUserMessage) {
-      void refreshUserMemories(userId, sanitizedUserMessage).catch((err) => {
-        logger.warn("Skipped background memory extraction", {
-          error: err,
-          userId,
-        });
-      });
+    if (scheduleBackground) {
+      scheduleBackground(runBackground);
+    } else {
+      void runBackground();
     }
 
     return savedChatId;
