@@ -129,8 +129,15 @@ describe("CiteFlow Eval Suite (RAG · Router · Guardrails)", () => {
 
     expect(accuracy).toBe(1);
 
-    // Ensure greetings and small talk never trigger Knowledge vector search
-    for (const casual of ["hello", "hi", "thanks!", "good morning", "how are you?"]) {
+    // Ensure greetings and general questions never trigger Knowledge vector search
+    for (const casual of [
+      "hello",
+      "hi",
+      "thanks!",
+      "good morning",
+      "Explain React hooks simply",
+      "Summarize Next.js App Router",
+    ]) {
       const selected = TOOL_REGISTRY.filter((t) =>
         t.shouldRun({ query: casual, userId: "eval-user", temporary: false })
       ).map((t) => t.name);

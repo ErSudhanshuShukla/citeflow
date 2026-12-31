@@ -1,56 +1,17 @@
 import mongoose from "mongoose";
 import { traceable } from "langsmith/traceable";
-import {
-  extractMathExpression,
-  safeCalculate,
-} from "@/lib/agent/helpers/calculator";
-import {
-  extractPublicUrl,
-  extractTextForStats,
-  tryConvertUnit,
-  tryRunDevUtility,
-} from "@/lib/agent/helpers/utility";
-import {
-  extractDictionaryWord,
-  extractGitHubRepo,
-  extractNewsQuery,
-  extractTimezone,
-  extractWeatherLocation,
-  extractWebSearchQuery,
-} from "@/lib/agent/helpers/web";
-import { DATE_TIME_PATTERN } from "@/lib/agent/tools/currentDateTime";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
 import { VECTOR_INDEX_NAME, embedQuery } from "@/lib/embeddings";
 import { connectDB } from "@/lib/mongodb";
 import type { RetrievedChunk } from "@/lib/rag";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 
+// Trigger Atlas Vector Search ONLY when the user explicitly references their saved files/notes
 const KNOWLEDGE_QUERY_PATTERN =
-  /\b(notes?|pdf|document|doc|uploaded|knowledge|file|source|resume|syllabus|according to|from my|mere notes|summarize|explain)\b/i;
-
-const SMALL_TALK_PATTERN =
-  /^(hi+|he+y+|hello+|yo|hola|namaste|sup|what'?s up|how are you|good (?:morning|afternoon|evening|night)|thanks?|thank you|thx|ty|ok+|okay|cool|nice|great|awesome|got it|sure|yes|yeah|yep|no|nope|bye+|goodbye|see ya|hmm+|k)[!.,?\s]*$/i;
+  /\b(notes?|pdfs?|documents?|docs?|uploaded|knowledge|files?|sources?|resume|cv|syllabus|report|according to|from my|in my|mere notes)\b/i;
 
 const MIN_VECTOR_SCORE = 0.72;
 const VECTOR_TOP_K = 4;
-
-// Skips Atlas Vector Search + Gemini embedding calls on dedicated utility/live queries
-function isDedicatedToolQuery(query: string): boolean {
-  const expr = extractMathExpression(query);
-  if (expr && safeCalculate(expr) !== null) return true;
-  if (tryConvertUnit(query) !== null) return true;
-  if (extractTextForStats(query) !== null) return true;
-  if (tryRunDevUtility(query) !== null) return true;
-  if (extractTimezone(query) !== null) return true;
-  if (DATE_TIME_PATTERN.test(query)) return true;
-  if (extractDictionaryWord(query) !== null) return true;
-  if (extractGitHubRepo(query) !== null) return true;
-  if (extractWeatherLocation(query) !== null) return true;
-  if (extractNewsQuery(query) !== null) return true;
-  if (extractWebSearchQuery(query) !== null) return true;
-  if (extractPublicUrl(query) !== null) return true;
-  return false;
-}
 
 interface VectorChunkRow {
   docTitle: string;
@@ -108,29 +69,15 @@ export const runKnowledgeSearch = traceable(
 
 /**
  * Knowledge Search Tool — retrieves citation-backed semantic passages from
- * MongoDB Atlas Vector Search (`knowledgechunks`). Skipped in Temporary Chat mode.
+ * MongoDB Atlas Vector Search (`knowledgechunks`) ONLY when explicitly requested.
+ * Skipped in Temporary Chat mode and for general/casual prompts.
  */
 export const knowledgeSearchTool: AgentTool = {
   name: "search_knowledge",
   label: "Searching Knowledge",
   description:
     "Semantic vector search over user notes and PDFs via MongoDB Atlas Vector Search.",
-  shouldRun: (ctx) => {
-    if (ctx.temporary) return false;
-    const trimmed = ctx.query.trim();
-    if (trimmed.length <= 2) return false;
-    if (!/[a-zA-Z]{2,}/.test(trimmed)) return false;
-
-    const explicit = isExplicitKnowledgeQuery(trimmed);
-    if (!explicit) {
-      if (SMALL_TALK_PATTERN.test(trimmed)) return false;
-      if (isDedicatedToolQuery(trimmed)) return false;
-      // Skip vague single short words like "test" or "help"
-      const wordCount = trimmed.split(/\s+/).length;
-      if (wordCount < 2 && trimmed.length < 12) return false;
-    }
-    return true;
-  },
+  shouldRun: (ctx) => !ctx.temporary && isExplicitKnowledgeQuery(ctx.query),
   execute: async (ctx: ToolContext): Promise<ToolResult | null> => {
     const chunks = await runKnowledgeSearch(ctx.query, ctx.userId);
     if (chunks.length === 0) {
