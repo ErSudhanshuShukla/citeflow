@@ -5,7 +5,6 @@ import { connectDB } from "@/lib/mongodb";
 import { requireUser } from "@/lib/routeAuth";
 import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
-import ChatChunk from "@/models/ChatChunk";
 import KnowledgeDoc from "@/models/Document";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 import User from "@/models/User";
@@ -117,10 +116,7 @@ export async function DELETE(req: NextRequest) {
       req.nextUrl.searchParams.get("includeDocs") === "true";
 
     await connectDB();
-    const [chatResult] = await Promise.all([
-      Chat.deleteMany({ userId: user.id }),
-      ChatChunk.deleteMany({ userId: user.id }),
-    ]);
+    const chatResult = await Chat.deleteMany({ userId: user.id });
     const docsResult = includeDocs
       ? await KnowledgeDoc.deleteMany({ userId: user.id })
       : null;

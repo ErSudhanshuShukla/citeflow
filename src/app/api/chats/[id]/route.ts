@@ -11,7 +11,6 @@ import {
 } from "@/lib/routeAuth";
 import { parseOrThrow, updateChatSchema } from "@/lib/validators";
 import Chat from "@/models/Chat";
-import ChatChunk from "@/models/ChatChunk";
 
 // GET /api/chats/[id] — Fetch a single conversation with all messages
 export async function GET(_req: NextRequest, context: ChatRouteContext) {
@@ -91,7 +90,6 @@ export async function DELETE(_req: NextRequest, context: ChatRouteContext) {
 
     const deleted = await Chat.findOneAndDelete({ _id: id, userId });
     if (!deleted) throw new NotFoundError("Chat not found.");
-    await ChatChunk.deleteMany({ chatId: id, userId });
 
     return NextResponse.json({ deleted: true });
   } catch (err) {

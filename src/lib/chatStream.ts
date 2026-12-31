@@ -1,9 +1,8 @@
 import mongoose from "mongoose";
-import { embedDocuments } from "@/lib/embeddings";
+import { getServerEnv } from "@/lib/env";
 import { connectDB } from "@/lib/mongodb";
 import { logger } from "@/lib/logger";
 import Chat from "@/models/Chat";
-import ChatChunk from "@/models/ChatChunk";
 import type { ChatMessage } from "@/types/chat";
 
 // Short sidebar title derived from the first user prompt
@@ -66,18 +65,20 @@ export async function resolveOrCreateChat({
             replaceFromIndex,
             latestMessage
           );
-          const $set: { model: string; messages: ChatMessage[]; title?: string } =
-            { model, messages: nextMessages };
+          const $set: {
+            model: string;
+            messages: ChatMessage[];
+            title?: string;
+            summary?: string;
+          } = { model, messages: nextMessages };
           if (
             (replaceFromIndex === 0 || existing.title === "New chat") &&
             latestMessage.role === "user"
           ) {
             $set.title = createChatTitle(latestMessage.content);
           }
+          if (replaceFromIndex === 0) $set.summary = "";
           await Chat.updateOne({ _id: existing._id, userId }, { $set });
-          await ChatChunk.deleteMany({ chatId: existing._id, userId }).catch(
-            () => {}
-          );
           return {
             chatId: existing._id.toString(),
             createdNew: false,
@@ -178,52 +179,85 @@ export async function rollbackAbortedTurn({
   }
 }
 
+async function refreshChatSummary(chatId: string, userId: string): Promise<void> {
+  const env = getServerEnv();
+  const chat = await Chat.findOne({ _id: chatId, userId })
+    .select("summary messages")
+    .lean();
+  if (!chat || chat.messages.length < 2) return;
+
+  const recent = chat.messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .slice(-8)
+    .map(
+      (m) =>
+        `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 400)}`
+    )
+    .join("\n");
+
+  const previous = chat.summary?.trim()
+    ? `Previous summary:\n${chat.summary.trim()}\n\n`
+    : "";
+
+  const res = await fetch(`${env.FREEAI_BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.FREEAI_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model: env.FREEAI_MODEL,
+      stream: false,
+      max_tokens: 160,
+      temperature: 0.2,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Summarize the key facts, decisions, names, and topics from this conversation in 2-3 ultra-concise bullet points. Output only the bullets.",
+        },
+        {
+          role: "user",
+          content: `${previous}Recent messages:\n${recent}`,
+        },
+      ],
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+
+  if (!res.ok) return;
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const summary = data.choices?.[0]?.message?.content?.trim().slice(0, 1000);
+  if (!summary) return;
+
+  await Chat.updateOne(
+    { _id: chatId, userId },
+    { $set: { summary } },
+    { timestamps: false }
+  );
+}
+
 export async function saveAssistantReply(
   chatId: string,
   userId: string,
-  content: string,
-  userPrompt?: string
+  content: string
 ) {
   const trimmed = content.trim();
   if (!trimmed) return;
 
   try {
     await connectDB();
-    const updated = await Chat.findOneAndUpdate(
+    await Chat.updateOne(
       { _id: chatId, userId },
-      { $push: { messages: { role: "assistant", content: trimmed } } },
-      { new: true }
-    )
-      .select("title")
-      .lean();
+      { $push: { messages: { role: "assistant", content: trimmed } } }
+    );
 
-    // Embed the completed turn into `chatchunks` for cross-chat Atlas Vector Search
-    const entries: { role: "user" | "assistant"; text: string }[] = [];
-    if (userPrompt?.trim()) {
-      entries.push({ role: "user", text: userPrompt.trim().slice(0, 1200) });
-    }
-    entries.push({ role: "assistant", text: trimmed.slice(0, 1200) });
-
-    void embedDocuments(entries.map((e) => e.text))
-      .then((vectors) =>
-        ChatChunk.insertMany(
-          entries.map((entry, idx) => ({
-            userId,
-            chatId,
-            chatTitle: updated?.title || "Chat",
-            role: entry.role,
-            text: entry.text,
-            embedding: vectors[idx],
-          }))
-        )
-      )
-      .catch((embedErr) => {
-        logger.warn("Skipped chat turn vector indexing", {
-          error: embedErr,
-          userId,
-          chatId,
-        });
-      });
+    // Refresh concise AI chat summary in the background (0ms added to stream latency)
+    void refreshChatSummary(chatId, userId).catch((err) => {
+      logger.warn("Skipped chat summary refresh", { error: err, userId, chatId });
+    });
   } catch (err) {
     logger.error("Failed to save assistant reply", { error: err, userId, chatId });
   }

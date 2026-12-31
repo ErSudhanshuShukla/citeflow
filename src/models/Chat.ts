@@ -40,6 +40,11 @@ const chatSchema = new Schema(
       default: [],
     },
     // Public read-only sharing uses an unguessable token instead of exposing _id
+    summary: {
+      type: String,
+      default: "",
+      maxlength: 1000,
+    },
     isPinned: {
       type: Boolean,
       default: false,
@@ -77,7 +82,8 @@ if (
   mongoose.models.Chat &&
   (!mongoose.models.Chat.schema.path("isPinned") ||
     !mongoose.models.Chat.schema.path("isShared") ||
-    !mongoose.models.Chat.schema.path("shareId"))
+    !mongoose.models.Chat.schema.path("shareId") ||
+    !mongoose.models.Chat.schema.path("summary"))
 ) {
   mongoose.deleteModel("Chat");
 }

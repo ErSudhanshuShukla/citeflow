@@ -136,12 +136,7 @@ export async function POST(req: NextRequest) {
     const persistReply = async (content: string) => {
       if (!activeChatId || req.signal.aborted || assistantSaved) return;
       assistantSaved = true;
-      await saveAssistantReply(
-        activeChatId,
-        userId,
-        content,
-        latestMessage.role === "user" ? latestMessage.content : undefined
-      );
+      await saveAssistantReply(activeChatId, userId, content);
     };
 
     const encoder = new TextEncoder();
