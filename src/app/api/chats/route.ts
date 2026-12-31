@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/routeAuth";
 import { createChatSchema, parseOrThrow } from "@/lib/validators";
 import Chat from "@/models/Chat";
 import KnowledgeDoc from "@/models/Document";
+import KnowledgeChunk from "@/models/KnowledgeChunk";
 import User from "@/models/User";
 
 interface SidebarChatProjection {
@@ -120,7 +121,10 @@ export async function DELETE(req: NextRequest) {
       ? await KnowledgeDoc.deleteMany({ userId: user.id })
       : null;
     if (includeDocs) {
-      await User.findByIdAndUpdate(user.id, { $set: { memories: [] } });
+      await Promise.all([
+        KnowledgeChunk.deleteMany({ userId: user.id }),
+        User.findByIdAndUpdate(user.id, { $set: { memories: [] } }),
+      ]);
     }
 
     return NextResponse.json({

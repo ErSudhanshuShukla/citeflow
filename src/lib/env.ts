@@ -9,6 +9,8 @@ const envSchema = z.object({
     .default("https://www.freeai.com/api/v1"),
   FREEAI_MODEL: z.string().min(1).default("auto/chat:free"),
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
+  GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
 });
@@ -27,6 +29,8 @@ export function getServerEnv(): ServerEnv {
     FREEAI_BASE_URL: process.env.FREEAI_BASE_URL || undefined,
     FREEAI_MODEL: process.env.FREEAI_MODEL || undefined,
     MONGODB_URI: process.env.MONGODB_URI,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    GEMINI_EMBEDDING_MODEL: process.env.GEMINI_EMBEDDING_MODEL || undefined,
     UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL || undefined,
     UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN || undefined,
   });

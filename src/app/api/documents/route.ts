@@ -1,39 +1,24 @@
-import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
+import { embedDocuments } from "@/lib/embeddings";
 import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
 import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import { createDocumentSchema, parseOrThrow } from "@/lib/validators";
 import KnowledgeDoc from "@/models/Document";
+import KnowledgeChunk from "@/models/KnowledgeChunk";
 
-interface KnowledgeDocProjection {
-  _id: mongoose.Types.ObjectId;
-  title: string;
-  charCount: number;
-  chunkCount: number;
-  updatedAt: Date;
-}
-
-// GET /api/documents — Fast aggregation pipeline for document metadata (never transfers chunk text)
+// GET /api/documents — Fast metadata-only list (vectors live in KnowledgeChunk)
 export async function GET() {
   try {
     const user = await requireUser();
 
     await connectDB();
-    const docs = await KnowledgeDoc.aggregate<KnowledgeDocProjection>([
-      { $match: { userId: new mongoose.Types.ObjectId(user.id) } },
-      { $sort: { updatedAt: -1 } },
-      { $limit: 30 },
-      {
-        $project: {
-          title: 1,
-          charCount: 1,
-          chunkCount: { $size: { $ifNull: ["$chunks", []] } },
-          updatedAt: 1,
-        },
-      },
-    ]);
+    const docs = await KnowledgeDoc.find({ userId: user.id })
+      .select("_id title charCount chunkCount updatedAt")
+      .sort({ updatedAt: -1 })
+      .limit(30)
+      .lean();
 
     return NextResponse.json({
       documents: docs.map((doc) => ({
@@ -49,7 +34,7 @@ export async function GET() {
   }
 }
 
-// POST /api/documents — Save and chunk a note/text/markdown document for RAG
+// POST /api/documents — Chunk, embed with Gemini, and store vectors in MongoDB Atlas Vector Search
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
@@ -61,13 +46,30 @@ export async function POST(req: NextRequest) {
     await assertDocCapacity(user.id, user.email, "add");
 
     const chunks = chunkText(content);
+    const embeddings = await embedDocuments(chunks.map((c) => c.text));
 
     const doc = await KnowledgeDoc.create({
       userId: user.id,
       title,
-      chunks,
       charCount: content.length,
+      chunkCount: chunks.length,
     });
+
+    try {
+      await KnowledgeChunk.insertMany(
+        chunks.map((chunk, i) => ({
+          userId: user.id,
+          docId: doc._id,
+          docTitle: title,
+          chunkIndex: chunk.index,
+          text: chunk.text,
+          embedding: embeddings[i],
+        }))
+      );
+    } catch (err) {
+      await KnowledgeDoc.deleteOne({ _id: doc._id, userId: user.id });
+      throw err;
+    }
 
     return NextResponse.json(
       {
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// DELETE /api/documents?all=true — Delete all Knowledge documents owned by the user
+// DELETE /api/documents?all=true — Delete all Knowledge documents and embedded chunks owned by the user
 export async function DELETE(req: NextRequest) {
   try {
     const user = await requireUser();
@@ -96,7 +98,10 @@ export async function DELETE(req: NextRequest) {
     }
 
     await connectDB();
-    const result = await KnowledgeDoc.deleteMany({ userId: user.id });
+    const [result] = await Promise.all([
+      KnowledgeDoc.deleteMany({ userId: user.id }),
+      KnowledgeChunk.deleteMany({ userId: user.id }),
+    ]);
 
     return NextResponse.json({ deletedCount: result.deletedCount });
   } catch (err) {

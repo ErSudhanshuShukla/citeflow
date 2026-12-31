@@ -14,7 +14,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-49%2F49_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-52%2F52_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
 
 </div>
@@ -23,7 +23,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 
 ## Why CiteFlow?
 
-- **Cited Document Q&A:** Upload PDFs/notes (`unpdf`) and get inline `[1]`, `[2]` citations with clickable source preview pills — zero vector-DB cost.
+- **Cited Vector Q&A:** Upload PDFs/notes (`unpdf`), embed with **Gemini (`gemini-embedding-001`, 768 dims)**, and retrieve inline `[1]`, `[2]` citations via **MongoDB Atlas Vector Search (`$vectorSearch`)**.
 - **14 Built-In Zero-Key Tools:** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, and more.
 - **Safe & Observable Agent:** LangGraph pipeline with `<1ms` prompt-injection guardrails, PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
 - **Dual Memory & Full Control:** Always-on user preferences + cross-chat retrieval, Temporary Chat mode, read-only `/share/[shareId]` links, Stop rollback, Edit truncation, and 1-click data/account wipe.
@@ -57,7 +57,7 @@ flowchart TD
     Mask["Output Secret Masking\nStream + DB persistence"]:::guard
   end
 
-  DB[("MongoDB Atlas\nUsers · Chats · KnowledgeDocs")]:::db
+  DB[("MongoDB Atlas\nUsers · Chats · Vector Store")]:::db
 
   User --> Auth
   User --> Quota
@@ -92,7 +92,7 @@ flowchart TD
 | --- | --- |
 | **Compute & Dev** | `calculator`, `unitConverter`, `textStats`, `devUtils` (UUID/Base64/JSON), `timezone`, `currentDateTime` |
 | **Web & Live Data** | `weather` (Open-Meteo), `news` (Google RSS), `webSearch` (DDG + Wiki), `webFetch` (SSRF-safe), `githubRepo`, `dictionary` |
-| **Memory & RAG** | `searchKnowledge` (Hybrid BM25 + Cosine RAG), `searchPastChats` (cross-chat retrieval) |
+| **Memory & RAG** | `searchKnowledge` (Atlas `$vectorSearch` + Gemini embeddings), `searchPastChats` (cross-chat retrieval) |
 
 ### Dual Memory
 1. **Persistent Memory (`User.memories[]`):** Saves explicit preferences (*"Remember that I prefer TypeScript"*) and applies them to non-temporary chats. Managed in the **Memory** modal (`20` items, `200` chars each).
@@ -115,11 +115,11 @@ flowchart TD
 | **Database** | MongoDB + Mongoose `9.14.2` | Indexed aggregation pipelines for chats & docs (no raw bodies over the wire) |
 | **Agent** | `@langchain/langgraph` + `langsmith` | Clear graph orchestration with optional step-level tracing |
 | **Guardrails** | Deterministic TS rules (`guardrails.ts`) | `<1ms` English/Hinglish/obfuscated injection blocking & secret masking |
-| **Hybrid RAG** | BM25 + TF-IDF Cosine + RRF (`k=60`) | Pure TypeScript, zero vector-DB cost, citation-ready reranking |
+| **Vector DB / RAG** | MongoDB Atlas Vector Search + Gemini `gemini-embedding-001` (768 dims) | Real semantic `$vectorSearch` inside `knowledgechunks` with per-user `userId` pre-filter (no fallback) |
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
 | **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
-| **Tests & Evals** | `vitest@5` (13 suites / 49 tests) | Fast unit + eval suite running on every CI push |
+| **Tests & Evals** | `vitest@5` (14 suites / 52 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
@@ -182,7 +182,9 @@ Copy `.env.example` to `.env.local` (never commit `.env.local`):
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `MONGODB_URI` | Yes | MongoDB connection string |
+| `MONGODB_URI` | Yes | MongoDB Atlas connection string |
+| `GEMINI_API_KEY` | Yes | Google Gemini API key for 768-dim embeddings |
+| `GEMINI_EMBEDDING_MODEL` | No | Embedding model (`gemini-embedding-001`) |
 | `AUTH_SECRET` | Yes | JWT secret (`npx auth secret`) |
 | `AUTH_GOOGLE_ID` | Yes | Google OAuth Client ID |
 | `AUTH_GOOGLE_SECRET` | Yes | Google OAuth Client Secret |
@@ -221,7 +223,7 @@ npm run dev       # http://localhost:3000
 ```
 
 ```bash
-npm test          # 13 suites / 49 tests (incl. evals)
+npm test          # 14 suites / 52 tests (incl. evals)
 npm run eval      # RAG, router & guardrail metrics
 npm run lint      # ESLint
 npx next typegen  # Next.js route types

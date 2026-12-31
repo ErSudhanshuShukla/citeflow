@@ -1,13 +1,10 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
 
-const chunkSchema = new Schema(
-  {
-    index: { type: Number, required: true },
-    text: { type: String, required: true },
-  },
-  { _id: false }
-);
-
+/**
+ * Stores lightweight metadata for each uploaded Knowledge document.
+ * Embedded chunk vectors live in the dedicated `KnowledgeChunk` collection
+ * (`knowledgechunks`) for MongoDB Atlas Vector Search.
+ */
 const documentSchema = new Schema(
   {
     userId: {
@@ -21,11 +18,11 @@ const documentSchema = new Schema(
       required: true,
       maxlength: 120,
     },
-    chunks: {
-      type: [chunkSchema],
-      default: [],
-    },
     charCount: {
+      type: Number,
+      default: 0,
+    },
+    chunkCount: {
       type: Number,
       default: 0,
     },
@@ -36,6 +33,13 @@ const documentSchema = new Schema(
 documentSchema.index({ userId: 1, updatedAt: -1 });
 
 export type IDocument = InferSchemaType<typeof documentSchema>;
+
+if (
+  mongoose.models.KnowledgeDoc &&
+  !mongoose.models.KnowledgeDoc.schema.path("chunkCount")
+) {
+  mongoose.deleteModel("KnowledgeDoc");
+}
 
 const KnowledgeDoc: Model<IDocument> =
   mongoose.models.KnowledgeDoc ||

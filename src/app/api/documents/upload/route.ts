@@ -8,12 +8,14 @@ import {
   isPdfMagicBytes,
   sanitizeDocTitle,
 } from "@/lib/documentUpload";
+import { embedDocuments } from "@/lib/embeddings";
 import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
 import { assertRateLimit, getQuotaKey, isAdminEmail } from "@/lib/rateLimit";
 import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import KnowledgeDoc from "@/models/Document";
+import KnowledgeChunk from "@/models/KnowledgeChunk";
 
 // POST /api/documents/upload — Extract text from a PDF/TXT/MD file and store chunks for RAG
 export async function POST(req: NextRequest) {
@@ -87,13 +89,30 @@ export async function POST(req: NextRequest) {
         : sanitizeDocTitle(file.name);
 
     const chunks = chunkText(content);
+    const embeddings = await embedDocuments(chunks.map((c) => c.text));
 
     const doc = await KnowledgeDoc.create({
       userId: user.id,
       title,
-      chunks,
       charCount: content.length,
+      chunkCount: chunks.length,
     });
+
+    try {
+      await KnowledgeChunk.insertMany(
+        chunks.map((chunk, i) => ({
+          userId: user.id,
+          docId: doc._id,
+          docTitle: title,
+          chunkIndex: chunk.index,
+          text: chunk.text,
+          embedding: embeddings[i],
+        }))
+      );
+    } catch (err) {
+      await KnowledgeDoc.deleteOne({ _id: doc._id, userId: user.id });
+      throw err;
+    }
 
     return NextResponse.json(
       {
