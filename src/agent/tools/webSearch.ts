@@ -13,7 +13,7 @@ export const webSearchTool: AgentTool = {
   name: "web_search",
   label: "Searching the web",
   description:
-    "Looks up live topic or Wikipedia summaries via DuckDuckGo Instant Answer / Wikipedia.",
+    "Searches the web or fetches a Wikipedia summary. Call whenever the user asks to search/look up a topic or asks for information/summary from Wikipedia (even for well-known topics).",
   parameters: {
     type: "OBJECT",
     properties: {
