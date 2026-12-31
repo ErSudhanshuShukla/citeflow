@@ -45,12 +45,11 @@ sequenceDiagram
 2. `assertRateLimit()` checks burst limit (`8/min`) unless `ADMIN_EMAIL` matches.
 3. `parseOrThrow(chatRequestSchema, body)` validates payload (rejects client-supplied `role: "system"`).
 4. `consumeDailyQuota()` increments UTC daily counter (`25/day`) hashed by SHA-256 of email.
-5. `resolveOrCreateChat()` persists the user turn (skipped in Temporary Chat mode; truncates from `replaceFromIndex` on Edit & resend).
-6. `runCiteFlowAgent()` executes the LangGraph pipeline and emits live `AgentStep` NDJSON events.
-7. `freeAiChatStreamWithFallback()` streams tokens with auto-fallback on `429/502/503/504`.
-8. `sanitizeOutputText()` masks accidental secret leaks during streaming and before persistence.
-9. On Stop/abort before persistence completes, `rollbackAbortedTurn()` reverts the pending DB turn.
-10. After saving the assistant reply, `refreshChatSummary()` and `refreshUserMemories()` run in the background (0ms stream latency).
+5. `runCiteFlowAgent()` executes the LangGraph pipeline (using the latest `30` messages + rolling `Chat.summary` for longer chats) and emits live `AgentStep` NDJSON events.
+6. `freeAiChatStreamWithFallback()` streams tokens with auto-fallback on `429/502/503/504`.
+7. `sanitizeOutputText()` masks accidental secret leaks during streaming and before persistence.
+8. Only on clean completion (`!isAborted()`), `persistCompletedTurn()` atomically writes **both** the user prompt and assistant reply in one MongoDB write (skipped in Temporary Chat mode; truncates from `replaceFromIndex` on Edit & resend; auto-titles at 32 chars word-boundary). Stopped/aborted generations leave **zero** DB trace.
+9. After saving, `refreshChatSummary()` and `refreshUserMemories()` run in the background (0ms stream latency), and the server emits `{ type: "meta", chatId }`.
 
 ## Module Boundaries
 

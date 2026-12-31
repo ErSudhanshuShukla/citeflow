@@ -14,7 +14,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-58%2F58_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-62%2F62_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
 
 </div>
@@ -119,7 +119,7 @@ flowchart TD
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
 | **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
-| **Tests & Evals** | `vitest@5` (15 suites / 58 tests) | Fast unit + eval suite running on every CI push |
+| **Tests & Evals** | `vitest@5` (16 suites / 62 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
@@ -168,14 +168,14 @@ src/
 │   ├── modals/                    # ModalShell, ConfirmDialog, HomeDialogs, Documents, Memory, Search, SharedLinks
 │   ├── auth/                      # AuthButton
 │   └── ui/                        # CiteFlowLogo, SplashScreen, Skeletons, Providers, icons
-├── hooks/                         # useChatWorkspace, useDialogBehavior
+├── hooks/                         # useChatWorkspace, useToast, useDialogBehavior
 ├── models/                        # User, Chat, Document, KnowledgeChunk
 ├── types/                         # chat.ts, next-auth.d.ts
 └── lib/
-    ├── ai/                        # freeai, knowledge, rag, embeddings, memory, chatStream, owner
+    ├── ai/                        # freeai, knowledge, rag, embeddings, memory, chatStream, streamClient, owner
     ├── security/                  # rateLimit, routeAuth, validators, documentUpload
     ├── core/                      # mongodb, env, errors, logger, apiClient, greetings
-    └── __tests__/                 # 15 Vitest suites (58 passing tests)
+    └── __tests__/                 # 16 Vitest suites (62 passing tests)
 ```
 
 </details>
@@ -228,7 +228,7 @@ npm run dev       # http://localhost:3000
 ```
 
 ```bash
-npm test          # 15 suites / 58 tests (incl. evals)
+npm test          # 16 suites / 62 tests (incl. evals)
 npm run eval      # RAG, router & guardrail metrics
 npm run lint      # ESLint
 npx next typegen  # Next.js route types

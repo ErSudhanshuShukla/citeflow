@@ -14,7 +14,12 @@ import { logger } from "@/lib/core/logger";
 import { buildMemorySystemContext } from "@/lib/ai/memory";
 import { connectDB } from "@/lib/core/mongodb";
 import { OWNER_SYSTEM_INFO } from "@/lib/ai/owner";
-import { buildRagSystemContext, type RetrievedChunk } from "@/lib/ai/rag";
+import {
+  MAX_CONTEXT_MESSAGES,
+  buildRagSystemContext,
+  type RetrievedChunk,
+} from "@/lib/ai/rag";
+import Chat from "@/models/Chat";
 import User from "@/models/User";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
@@ -373,6 +378,25 @@ export async function runCiteFlowAgent({
               contextNotes.push(
                 `${user.memories.length} memor${user.memories.length === 1 ? "y" : "ies"}`
               );
+            }
+          }
+
+          // For long chats exceeding the raw sliding window, inject the rolling AI summary
+          if (
+            state.activeChatId &&
+            state.messages.length > MAX_CONTEXT_MESSAGES
+          ) {
+            const currentChat = await Chat.findOne({
+              _id: state.activeChatId,
+              userId: state.userId,
+            })
+              .select("summary")
+              .lean();
+            if (currentChat?.summary?.trim()) {
+              blocks.push(
+                `Earlier summary of this conversation (before the latest ${MAX_CONTEXT_MESSAGES} messages):\n${currentChat.summary.trim()}`
+              );
+              contextNotes.push("chat summary");
             }
           }
         } catch (memErr) {

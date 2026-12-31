@@ -1,6 +1,6 @@
 import type { ChatMessage } from "@/types/chat";
 
-export const MAX_CONTEXT_MESSAGES = 16;
+export const MAX_CONTEXT_MESSAGES = 30;
 
 // Keeps the latest N messages sent to the LLM so long chats stay fast & within limits
 // (MongoDB still persists the full conversation history).

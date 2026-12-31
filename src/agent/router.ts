@@ -128,10 +128,10 @@ export const routeToolsWithLLM = traceable(
     // Include the last few turns so the router can resolve follow-ups ("now for Ludhiana")
     const recentHistory: OpenAIMessage[] = (options.history ?? [])
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .slice(-4)
+      .slice(-6)
       .map((m) => ({
         role: m.role,
-        content: m.content.slice(0, 300),
+        content: m.content.slice(0, 500),
       }));
 
     try {

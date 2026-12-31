@@ -25,6 +25,9 @@ flowchart LR
 ```
 
 - All nodes and tools are wrapped with LangSmith `traceable()` (active when `LANGSMITH_TRACING=true`).
+- Router receives the last `6` messages (500 chars each), `maxTokens: 512`, `timeoutMs: 12_000` so follow-ups resolve reliably on reasoning free models.
+- Main system prompt derives its capability list dynamically from `TOOL_REGISTRY` (single source of truth).
+- Long chats (`> 30` messages) inject the rolling `Chat.summary` alongside the latest `30` raw messages.
 - Temporary Chat mode omits `search_knowledge` and `search_past_chats` declarations from the router and skips persistent memory reads/writes.
 
 ## 14 Built-In Tools (`src/agent/tools/`)
@@ -38,7 +41,7 @@ flowchart LR
 1. **Ingest (`src/lib/ai/knowledge.ts`):** `chunkParentChild()` splits documents by headings/paragraphs into parent sections (~1,200 chars) and tight child chunks (~350 chars, 60-char overlap).
 2. **Embed:** `embedDocuments()` batches child chunks (50/request) via Gemini REST API (`gemini-embedding-001`, 768 dims).
 3. **Retrieve (`search_knowledge`):**
-   - Atlas `$vectorSearch` (`knowledge_vector_index`, cosine, filtered by `userId`).
+   - Atlas `$vectorSearch` (`knowledge_vector_index`, cosine, filtered by `userId`, `MIN_VECTOR_SCORE = 0.62`).
    - Atlas BM25 `$search` (`knowledge_text_index`, filtered by `userId`).
    - **Reciprocal Rank Fusion (`k=60`)** + cross-score reranking (`fuseAndRerank`).
    - Deduplicates by `parentIndex` and injects rich `parentText` with numbered `[1]`, `[2]` citations.
