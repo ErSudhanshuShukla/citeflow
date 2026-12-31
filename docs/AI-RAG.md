@@ -27,7 +27,7 @@ flowchart LR
 - All nodes and tools are wrapped with LangSmith `traceable()` (active when `LANGSMITH_TRACING=true`).
 - Router receives the last `6` messages (500 chars each) + up to `5` saved Knowledge doc titles, using `reasoning: { max_tokens: 200 }`, `maxTokens: 512`, `timeoutMs: 12_000` so multi-turn follow-ups (weather & PDF) resolve reliably and quickly.
 - Fast utility calls (`guardrails.ts`, `memory.ts`, `refreshChatSummary`) use `reasoning_effort: "none"` (plus `response_format: { type: "json_object" }` on guardrails), cutting latency ~8x and eliminating reasoning truncation.
-- Background `refreshChatSummary` and `refreshUserMemories` run via Next.js 16 **`after()`** (0ms stream latency, guaranteed completion on Vercel serverless).
+- Background `refreshChatSummary` and `refreshUserMemories` are scheduled via Next.js 16 **`after()`** (0ms added to stream latency, runs after response closes within the function's max duration).
 - Main system prompt derives its capability list dynamically from `TOOL_REGISTRY` (single source of truth).
 - Long chats (`> 30` messages) inject the rolling `Chat.summary` alongside the latest `30` raw messages.
 - Temporary Chat mode omits `search_knowledge` and `search_past_chats` declarations from the router and skips persistent memory reads/writes.
@@ -36,7 +36,7 @@ flowchart LR
 
 - **Compute & Dev:** `calculator` (safe recursive-descent parser), `unit_converter`, `text_stats`, `dev_utils`, `timezone`, `current_datetime`
 - **Web & Live Data:** `weather`, `news` (tag-aware XML RSS parser), `web_search`, `web_fetch` (DNS SSRF-safe + 2 MB cap), `github_repo`, `dictionary`
-- **Memory & Knowledge:** `search_knowledge` (opt-in Atlas Hybrid RAG), `search_past_chats` (latest 15 `Chat.summary` items)
+- **Memory & Knowledge:** `search_knowledge` (Atlas Hybrid RAG, doc-title-aware + PDF follow-ups), `search_past_chats` (latest 15 `Chat.summary` items)
 
 ## Parent-Child Hybrid RAG
 

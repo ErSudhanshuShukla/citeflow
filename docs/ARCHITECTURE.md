@@ -49,13 +49,13 @@ sequenceDiagram
 6. `freeAiChatStreamWithFallback()` streams tokens with auto-fallback on `429/502/503/504`.
 7. `sanitizeOutputText()` masks accidental secret leaks during streaming and before persistence.
 8. Only on clean completion (`!isAborted()`), `persistCompletedTurn()` atomically writes **both** the user prompt and assistant reply in one MongoDB write (skipped in Temporary Chat mode; truncates from `replaceFromIndex` on Edit & resend; auto-titles at 32 chars word-boundary). Stopped/aborted generations leave **zero** DB trace.
-9. After saving, `refreshChatSummary()` and `refreshUserMemories()` run in the background (0ms stream latency), and the server emits `{ type: "meta", chatId }`.
+9. After saving, `refreshChatSummary()` and `refreshUserMemories()` are scheduled via Next.js 16 **`after()`** (0ms stream latency), and the server emits `{ type: "meta", chatId }`.
 
 ## Module Boundaries
 
 - `src/app/` — App Router pages (`page.tsx` Server Component, `/share/[shareId]` PPR, `error.tsx`, `not-found.tsx`, `manifest.ts`, `robots.ts`, `sitemap.ts`) and 13 Route Handlers under `src/app/api/`.
 - `src/agent/` — LangGraph state graph, FreeAI LLM tool router, hybrid guardrails, helper utilities, and 14 single-file tools.
 - `src/components/` — Organized by domain: `chat/`, `sidebar/`, `modals/` (native HTML `<dialog>`), `auth/`, and `ui/`.
-- `src/lib/` — `ai/` (`freeai`, `knowledge`, `rag`, `embeddings`, `memory`, `chatStream`, `owner`), `security/` (`rateLimit`, `routeAuth`, `validators`, `documentUpload`), `core/` (`mongodb`, `env`, `errors`, `logger`, `apiClient`, `greetings`), and `__tests__/`.
+- `src/lib/` — `ai/` (`freeai`, `knowledge`, `rag`, `embeddings`, `memory`, `chatStream`, `streamClient`, `owner`), `security/` (`rateLimit`, `routeAuth`, `validators`, `documentUpload`), `core/` (`mongodb`, `env`, `errors`, `logger`, `apiClient`, `greetings`), and `__tests__/`.
 - `src/models/` — Mongoose 9 models (`User`, `Chat`, `Document`, `KnowledgeChunk`).
-- `src/hooks/` — `useChatWorkspace.ts` and `useDialogBehavior.ts`.
+- `src/hooks/` — `useChatWorkspace.ts`, `useToast.ts`, and `useDialogBehavior.ts`.

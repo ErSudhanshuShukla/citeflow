@@ -73,6 +73,6 @@ erDiagram
 - **Atlas Vector Search Index (`knowledge_vector_index`):**
   - Field `embedding`: `768` dimensions, `cosine` similarity.
   - Filter field `userId`: ensures strict tenant isolation during `$vectorSearch`.
-- **Atlas Search Index (`knowledge_text_index`, optional for BM25 leg):**
+- **Atlas Search Index (`knowledge_text_index` — BM25 leg, live in `citeflow.knowledgechunks`):**
   - Fields: `userId` (`objectId`), `text` (`string`), `docTitle` (`string`).
-  - If missing, retrieval logs a warning and continues with vector search results.
+  - If unavailable on another cluster, retrieval logs a warning and continues with vector search results.

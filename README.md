@@ -26,13 +26,11 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 - **Parent-Child Hybrid RAG:** Upload PDFs/notes (`unpdf`), split into **structure-aware parent sections + tight child chunks**, embed with **Gemini (`gemini-embedding-001`, 768 dims)**, fuse **Atlas `$vectorSearch` + BM25 `$search`** via **RRF (`k=60`)**, and rerank for crisp inline `[1]`, `[2]` citations.
 - **14 Built-In Zero-Key Tools:** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, and more.
 - **Safe & Observable Agent:** LangGraph pipeline with hybrid guardrails (`<1ms` local regex + FreeAI LLM safety classifier), PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
-- **Dual Memory & Full Control:** Always-on user preferences + cross-chat retrieval, Temporary Chat mode, read-only `/share/[shareId]` links, Stop rollback, Edit truncation, and 1-click data/account wipe.
+- **Dual Memory & Full Control:** Always-on user preferences + cross-chat summaries, Temporary Chat mode, read-only `/share/[shareId]` links, atomic Stop cancel (nothing saved on Stop), Edit truncation, and 1-click data/account wipe.
 
 ---
 
 ## Architecture
-
-Vertical flow designed to stay crisp and readable on both **mobile** and **desktop**:
 
 ```mermaid
 flowchart TD
@@ -84,7 +82,7 @@ flowchart TD
 ### Agentic Workflow & Live Trace
 - **Stateful LangGraph pipeline:** `input_guard → router → execute_tools → grade_knowledge → prepare_prompt`.
 - **Collapsible `AgentSteps`:** Streams real step labels, timings, tool reasons, prepared context details, and active model — collapses neatly when done.
-- **Native LLM tool calling:** `src/agent/router.ts` sends `TOOL_REGISTRY` JSON schemas directly to your **FreeAI LLM** (`tool_choice: "auto"`) so the model chooses `0`, `1`, or multiple tools with structured arguments — zero regex routing. Gemini (`gemini-embedding-001`) is used strictly for document chunk embeddings.
+- **Native LLM tool calling:** `src/agent/router.ts` sends `TOOL_REGISTRY` JSON schemas directly to **FreeAI** (`tool_choice: "auto"`, `reasoning: { max_tokens: 200 }`), so the model picks `0`, `1`, or multiple tools with structured arguments using recent conversation history and saved document titles. Gemini (`gemini-embedding-001`) is used strictly for document chunk embeddings.
 
 ### 14 Single-File Tools (`src/agent/tools/`)
 
@@ -95,8 +93,8 @@ flowchart TD
 | **Memory & RAG** | `searchKnowledge` (Atlas `$vectorSearch` + Gemini embeddings), `searchPastChats` (cross-chat retrieval) |
 
 ### Dual Memory
-1. **Persistent Memory (`User.memories[]`):** Background **FreeAI LLM** JSON extraction captures natural English & Hinglish preferences (*"Remember that I prefer TypeScript"*, *"mujhe short bullets pasand hain"*) with 0ms stream latency. Managed in the **Memory** modal (`20` items, `200` chars each).
-2. **Cross-Chat Summaries (`search_past_chats`):** Automatically refreshes a concise 2–3 bullet AI summary (`Chat.summary`) after each completed reply and recalls the latest 15 chat summaries when earlier conversations are referenced — no extra vector index needed.
+1. **Persistent Memory (`User.memories[]`):** Extracted in the background via Next.js 16 `after()` using FreeAI (`reasoning_effort: "none"`) from natural English & Hinglish preferences (*"My name is Sudhanshu"*, *"mujhe short bullets pasand hain"*). Managed in the **Memory** modal (`20` items, `200` chars each).
+2. **Cross-Chat & Long-Chat Summaries (`Chat.summary`):** Refreshes a concise 2–3 bullet AI summary after each completed reply via `after()`. Used both for `search_past_chats` (latest 15 summaries) and as a rolling summary for current chats exceeding `30` messages.
 
 ### Chat Experience, Sharing & Data Control
 - **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort, `Ctrl+K` search, **Temporary Chat**, **Edit & resend**, **Stop** (rolls back DB turn & restores composer), clickable citation pills, scroll-to-bottom button, and offline/limit banner.
