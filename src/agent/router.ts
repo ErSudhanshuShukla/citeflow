@@ -70,10 +70,12 @@ export interface RouteDecision {
 const ROUTER_SYSTEM_INSTRUCTION = `You are CiteFlow's tool router.
 Inspect the user's latest message (using recent conversation context for follow-ups) and call ONLY the tool(s) strictly needed to answer it accurately.
 Rules:
-- Support English, Hinglish, typos, follow-ups (e.g. "now for Ludhiana" after a weather question -> call weather with Ludhiana), and multi-tool requests naturally.
+- Support English, Hinglish, typos, multi-tool requests, and follow-ups naturally:
+  - After a weather question, "now for Ludhiana" -> call \`weather\` with Ludhiana.
+  - After a PDF/notes/document question (e.g. "When was NCEC founded from my pdf?"), follow-ups about the same entity/topic (e.g. "Where is NCEC headquartered?") -> ALWAYS call \`search_knowledge\` again.
 - Whenever the user asks to search, look up, or get a summary/info from the web, DuckDuckGo, or Wikipedia (even for famous topics like "summary of YouTube from Wikipedia"), ALWAYS call \`web_search\`.
 - Only skip tools for greetings, small talk, opinions, coding help, or conceptual explanations that do NOT ask for Wikipedia/web lookup, live data, calculation, URLs, or saved files.
-- Only call \`search_knowledge\` when the user is asking about their uploaded PDFs, saved notes, documents, resume, syllabus, or personal knowledge base.
+- Only call \`search_knowledge\` when the user asks about their uploaded PDFs, saved notes, documents, resume, syllabus, or follows up on a topic from a previous PDF/knowledge question.
 - Only call \`search_past_chats\` when the user refers to an earlier/previous conversation.
 - Do NOT answer the user directly — only emit tool calls (or none).`;
 
@@ -95,7 +97,7 @@ function parseToolArgs(
 export const routeToolsWithLLM = traceable(
   async (
     query: string,
-    options: { temporary: boolean; history?: ChatMessage[] }
+    options: { temporary: boolean; history?: ChatMessage[]; docTitles?: string[] }
   ): Promise<RouteDecision> => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -134,6 +136,11 @@ export const routeToolsWithLLM = traceable(
         content: m.content.slice(0, 500),
       }));
 
+    const docContext =
+      !options.temporary && options.docTitles && options.docTitles.length > 0
+        ? `\nUser's uploaded Knowledge documents: ${options.docTitles.map((t) => `"${t}"`).join(", ")}.`
+        : "";
+
     try {
       const result = await freeAiChatCompletion({
         temperature: 0,
@@ -142,7 +149,7 @@ export const routeToolsWithLLM = traceable(
         tools,
         toolChoice: "auto",
         messages: [
-          { role: "system", content: ROUTER_SYSTEM_INSTRUCTION },
+          { role: "system", content: ROUTER_SYSTEM_INSTRUCTION + docContext },
           ...recentHistory,
           { role: "user", content: trimmed },
         ],

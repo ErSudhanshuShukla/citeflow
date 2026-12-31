@@ -20,6 +20,7 @@ import {
   type RetrievedChunk,
 } from "@/lib/ai/rag";
 import Chat from "@/models/Chat";
+import KnowledgeDoc from "@/models/Document";
 import User from "@/models/User";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
@@ -201,9 +202,25 @@ export async function runCiteFlowAgent({
         status: "running",
       });
 
+      // Pass user's saved Knowledge doc titles so router recognizes document follow-ups naturally
+      let docTitles: string[] = [];
+      if (!state.temporary) {
+        try {
+          await connectDB();
+          const docs = await KnowledgeDoc.find({ userId: state.userId })
+            .select("title")
+            .limit(5)
+            .lean();
+          docTitles = docs.map((d) => d.title);
+        } catch {
+          // Non-fatal: router still works without doc title hints
+        }
+      }
+
       const decision = await routeToolsWithLLM(state.query, {
         temporary: state.temporary,
         history: state.messages.slice(0, -1),
+        docTitles,
       });
       const includeOwnerInfo = decision.includeOwnerInfo;
       const includeCapabilities = decision.includeCapabilities;
