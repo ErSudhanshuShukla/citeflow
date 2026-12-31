@@ -33,10 +33,12 @@ export function parseUsageHeaders(
 export async function readChatNdjsonStream(
   body: ReadableStream<Uint8Array>,
   callbacks: {
+    signal?: AbortSignal;
     onChatId?: (chatId: string) => void;
     onUpdate: (state: ChatStreamState) => void;
   }
 ): Promise<{ reply: string; hadUpdate: boolean }> {
+  const { signal } = callbacks;
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -47,6 +49,7 @@ export async function readChatNdjsonStream(
   let hadUpdate = false;
 
   const emitUpdate = () => {
+    if (signal?.aborted) return;
     hadUpdate = true;
     callbacks.onUpdate({ reply, steps: stepsSnapshot, sources });
   };
@@ -69,7 +72,7 @@ export async function readChatNdjsonStream(
     try {
       const event = JSON.parse(line) as ChatStreamEvent;
       if (event.type === "meta") {
-        if (event.chatId) callbacks.onChatId?.(event.chatId);
+        if (event.chatId && !signal?.aborted) callbacks.onChatId?.(event.chatId);
         if (event.sources && event.sources.length > 0) {
           sources = event.sources;
           emitUpdate();
@@ -90,23 +93,32 @@ export async function readChatNdjsonStream(
     }
   };
 
+  const onAbort = () => {
+    reader.cancel().catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+
   try {
-    while (true) {
+    while (!signal?.aborted) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done || signal?.aborted) break;
       buffer += decoder.decode(value, { stream: true });
 
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? "";
       for (const rawLine of lines) {
+        if (signal?.aborted) break;
         processLine(rawLine);
       }
     }
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      processLine(buffer);
+    if (!signal?.aborted) {
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processLine(buffer);
+      }
     }
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }
 

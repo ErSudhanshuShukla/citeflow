@@ -354,10 +354,14 @@ export function useChatWorkspace(userId?: string) {
 
       let assistantMounted = false;
       const { reply, hadUpdate } = await readChatNdjsonStream(res.body, {
+        signal: controller.signal,
         onChatId: (chatId) => {
-          if (!temporaryMode) setActiveChatId(chatId);
+          if (!temporaryMode && !controller.signal.aborted) {
+            setActiveChatId(chatId);
+          }
         },
         onUpdate: (state) => {
+          if (controller.signal.aborted) return;
           const nextMsg: ChatMessage = {
             role: "assistant",
             content: state.reply,
@@ -372,6 +376,15 @@ export function useChatWorkspace(userId?: string) {
           }
         },
       });
+
+      if (controller.signal.aborted) {
+        if (controller.signal.reason === "stop") {
+          setMessages(prevMessages);
+          setActiveChatId(prevActiveChatId);
+          setInput(trimmed);
+        }
+        return;
+      }
 
       if (!hadUpdate && !reply) throw new Error("No reply received.");
       if (!temporaryMode) fetchChats();
