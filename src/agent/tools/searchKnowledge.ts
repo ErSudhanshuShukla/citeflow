@@ -15,7 +15,7 @@ import { logger } from "@/lib/core/logger";
 import { connectDB } from "@/lib/core/mongodb";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 
-const MIN_VECTOR_SCORE = 0.7;
+const MIN_VECTOR_SCORE = 0.62;
 const CANDIDATE_LIMIT = 12;
 const HYBRID_TOP_K = 4;
 
@@ -128,6 +128,13 @@ export const runKnowledgeSearch = traceable(
       .map(toCandidate);
     const bm25Rows = bm25Raw.map(toCandidate);
 
+    logger.debug("Knowledge hybrid search completed", {
+      vectorRaw: vectorRaw.length,
+      vectorKept: vectorRows.length,
+      topVectorScore: vectorRaw[0]?.score ?? null,
+      bm25Raw: bm25Raw.length,
+    });
+
     return fuseAndRerank(query, vectorRows, bm25Rows, HYBRID_TOP_K);
   },
   { name: "tool:search_knowledge", run_type: "retriever" }
@@ -141,7 +148,7 @@ export const knowledgeSearchTool: AgentTool = {
   name: "search_knowledge",
   label: "Searching Knowledge",
   description:
-    "Searches the user's uploaded PDFs, saved notes, resume, or documents using Hybrid Vector + BM25 RAG with reranking. Only call when the user refers to their saved/uploaded files.",
+    "Searches the user's uploaded PDFs, saved notes, resume, syllabus, or knowledge base documents using Hybrid Vector + BM25 RAG. Always call when the user mentions their PDF/file/notes/resume/document (English or Hinglish, e.g. 'meri pdf', 'mere notes', 'uploaded doc').",
   parameters: {
     type: "OBJECT",
     properties: {

@@ -137,8 +137,8 @@ export const routeToolsWithLLM = traceable(
     try {
       const result = await freeAiChatCompletion({
         temperature: 0,
-        maxTokens: 256,
-        timeoutMs: 8_000,
+        maxTokens: 512,
+        timeoutMs: 12_000,
         tools,
         toolChoice: "auto",
         messages: [
@@ -161,7 +161,14 @@ export const routeToolsWithLLM = traceable(
         };
       }
 
-      const rawCalls = result.data.choices?.[0]?.message?.tool_calls ?? [];
+      const message = result.data.choices?.[0]?.message;
+      const rawCalls = message?.tool_calls ?? [];
+      if (rawCalls.length === 0) {
+        logger.debug("FreeAI tool router selected no tools", {
+          queryPreview: trimmed.slice(0, 60),
+          hadContent: Boolean(message?.content),
+        });
+      }
       const validNames = new Set(availableTools.map((t) => t.name));
 
       const toolCalls: ToolCall[] = [];
