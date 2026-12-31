@@ -9,9 +9,11 @@ import { TOOL_REGISTRY } from "@/agent/tools";
 import type { ToolCall, ToolParamSchema } from "@/agent/tools/types";
 import {
   freeAiChatCompletion,
+  type OpenAIMessage,
   type OpenAIToolDefinition,
 } from "@/lib/ai/freeai";
 import { logger } from "@/lib/core/logger";
+import type { ChatMessage } from "@/types/chat";
 
 const OWNER_TOOL_DEFINITION: OpenAIToolDefinition = {
   type: "function",
@@ -66,9 +68,9 @@ export interface RouteDecision {
 }
 
 const ROUTER_SYSTEM_INSTRUCTION = `You are CiteFlow's tool router.
-Inspect the user's message and call ONLY the tool(s) strictly needed to answer it accurately.
+Inspect the user's latest message (using recent conversation context for follow-ups) and call ONLY the tool(s) strictly needed to answer it accurately.
 Rules:
-- Support English, Hinglish, typos, and multi-tool requests naturally.
+- Support English, Hinglish, typos, follow-ups (e.g. "now for Ludhiana" after a weather question -> call weather with Ludhiana), and multi-tool requests naturally.
 - For greetings, small talk, opinions, coding help, or general knowledge questions that do NOT need live data, calculation, or saved files, call NO tools.
 - Only call \`search_knowledge\` when the user is asking about their uploaded PDFs, saved notes, documents, resume, syllabus, or personal knowledge base.
 - Only call \`search_past_chats\` when the user refers to an earlier/previous conversation.
@@ -92,7 +94,7 @@ function parseToolArgs(
 export const routeToolsWithLLM = traceable(
   async (
     query: string,
-    options: { temporary: boolean }
+    options: { temporary: boolean; history?: ChatMessage[] }
   ): Promise<RouteDecision> => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -122,6 +124,15 @@ export const routeToolsWithLLM = traceable(
       CAPABILITIES_TOOL_DEFINITION,
     ];
 
+    // Include the last few turns so the router can resolve follow-ups ("now for Ludhiana")
+    const recentHistory: OpenAIMessage[] = (options.history ?? [])
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .slice(-4)
+      .map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 300),
+      }));
+
     try {
       const result = await freeAiChatCompletion({
         temperature: 0,
@@ -131,6 +142,7 @@ export const routeToolsWithLLM = traceable(
         toolChoice: "auto",
         messages: [
           { role: "system", content: ROUTER_SYSTEM_INSTRUCTION },
+          ...recentHistory,
           { role: "user", content: trimmed },
         ],
       });

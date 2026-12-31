@@ -141,6 +141,51 @@ describe("LLM tool router (FreeAI OpenAI-compatible function calling)", () => {
     expect(names).not.toContain("search_past_chats");
   });
 
+  it("forwards recent conversation history so follow-ups resolve the right tool", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                tool_calls: [
+                  {
+                    type: "function",
+                    function: {
+                      name: "weather",
+                      arguments: JSON.stringify({ location: "Ludhiana" }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const decision = await routeToolsWithLLM("now tell me for ludhiana", {
+      temporary: false,
+      history: [
+        { role: "user", content: "can you tell me weather of lucknow" },
+        { role: "assistant", content: "Lucknow is 14.9°C right now." },
+      ],
+    });
+
+    expect(decision.toolCalls).toEqual([
+      { name: "weather", args: { location: "Ludhiana" } },
+    ]);
+
+    const body = JSON.parse(
+      String((fetchMock.mock.calls[0][1] as RequestInit).body)
+    );
+    expect(body.messages).toHaveLength(4); // system + 2 history turns + latest user turn
+    expect(body.messages[1].content).toContain("lucknow");
+    expect(body.messages[3].content).toBe("now tell me for ludhiana");
+  });
+
   it("fails safe to zero tools on upstream errors", async () => {
     vi.stubGlobal(
       "fetch",

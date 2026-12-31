@@ -18,8 +18,11 @@ import { buildRagSystemContext, type RetrievedChunk } from "@/lib/ai/rag";
 import User from "@/models/User";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
-const DEFAULT_SYSTEM_PROMPT =
-  "You are CiteFlow, a helpful, concise AI assistant. Answer the user directly using any reference context provided below. Do not output tool/function call syntax.";
+const CAPABILITIES_SUMMARY = TOOL_REGISTRY.map((t) =>
+  t.name.replace(/_/g, " ")
+).join(", ");
+
+const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant. Answer the user directly using any reference context provided below. You have ${TOOL_REGISTRY.length} built-in capabilities (${CAPABILITIES_SUMMARY}); mention them only when asked, and never output tool/function call syntax.`;
 
 const TOOL_REASONS: Record<string, string> = {
   calculator: "detected math expression",
@@ -195,6 +198,7 @@ export async function runCiteFlowAgent({
 
       const decision = await routeToolsWithLLM(state.query, {
         temporary: state.temporary,
+        history: state.messages.slice(0, -1),
       });
       const includeOwnerInfo = decision.includeOwnerInfo;
       const includeCapabilities = decision.includeCapabilities;

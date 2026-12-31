@@ -25,6 +25,7 @@ import {
   SignedOutScreen,
 } from "@/components/chat/WelcomeScreen";
 import { useChatWorkspace } from "@/hooks/useChatWorkspace";
+import { useToast } from "@/hooks/useToast";
 import { apiJson } from "@/lib/core/apiClient";
 import {
   GREETING_SUBTITLES,
@@ -60,7 +61,7 @@ export function HomeWorkspace() {
   const [docsOpen, setDocsOpen] = useState(false);
   const [docsResetKey, setDocsResetKey] = useState(0);
   const [memoryOpen, setMemoryOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const { toast, showToast } = useToast();
   const [pendingDeleteChat, setPendingDeleteChat] =
     useState<ChatSummary | null>(null);
   const [deletingChat, setDeletingChat] = useState(false);
@@ -85,19 +86,6 @@ export function HomeWorkspace() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const mainScrollRef = useRef<HTMLElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), 2800);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
 
   const { shareChat: apiShareChat, setError: setChatError, resetChat, selectChat } = chat;
 

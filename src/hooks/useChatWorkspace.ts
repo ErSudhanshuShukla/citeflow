@@ -1,14 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  parseUsageHeaders,
+  readChatNdjsonStream,
+  type DailyUsageSnapshot,
+} from "@/lib/ai/streamClient";
 import { apiJson } from "@/lib/core/apiClient";
 import {
   FREEAI_MODELS,
-  type AgentStep,
   type ChatDetail,
   type ChatMessage,
   type ChatSummary,
-  type SourceCitation,
 } from "@/types/chat";
 
 // Owns live conversation streaming, active chat selection, and MongoDB history CRUD
@@ -25,10 +28,7 @@ export function useChatWorkspace(userId?: string) {
   const [chatsLoaded, setChatsLoaded] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [dailyUsage, setDailyUsage] = useState<{
-    remaining: number;
-    limit: number;
-  } | null>(null);
+  const [dailyUsage, setDailyUsage] = useState<DailyUsageSnapshot | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const selectAbortRef = useRef<AbortController | null>(null);
@@ -347,112 +347,33 @@ export function useChatWorkspace(userId?: string) {
         setActiveChatId(returnedChatId);
       }
 
-      if (res.headers.get("X-Daily-Unlimited") === "true") {
-        setDailyUsage(null);
-      } else {
-        const remainingHeader = res.headers.get("X-Daily-Remaining");
-        const limitHeader = res.headers.get("X-Daily-Limit");
-        if (remainingHeader !== null && limitHeader !== null) {
-          setDailyUsage({
-            remaining: Number(remainingHeader),
-            limit: Number(limitHeader),
-          });
-        }
-      }
+      const usageUpdate = parseUsageHeaders(res.headers);
+      if (usageUpdate !== undefined) setDailyUsage(usageUpdate);
 
       if (!res.body) throw new Error("No response stream received.");
 
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let reply = "";
-      let steps: AgentStep[] = [];
-      let stepsSnapshot: AgentStep[] | undefined;
-      let sources: SourceCitation[] | undefined;
       let assistantMounted = false;
-
-      const upsertAssistant = () => {
-        const nextMsg: ChatMessage = {
-          role: "assistant",
-          content: reply,
-          steps: stepsSnapshot,
-          sources,
-        };
-        if (!assistantMounted) {
-          assistantMounted = true;
-          setMessages((prev) => [...prev, nextMsg]);
-        } else {
-          setMessages((prev) => [...prev.slice(0, -1), nextMsg]);
-        }
-      };
-
-      const mergeStep = (incoming: AgentStep) => {
-        const idx = steps.findIndex((s) => s.id === incoming.id);
-        if (idx >= 0) {
-          steps = steps.map((s, i) => (i === idx ? incoming : s));
-        } else {
-          steps = [...steps, incoming];
-        }
-        // Only allocate a new array when steps actually change so memo(AgentSteps) holds during token streaming
-        stepsSnapshot = steps.length > 0 ? steps : undefined;
-      };
-
-      const processLine = (rawLine: string) => {
-        const line = rawLine.trim();
-        if (!line) return;
-
-        try {
-          const event = JSON.parse(line) as {
-            type: "meta" | "step" | "token" | "error";
-            chatId?: string;
-            sources?: SourceCitation[];
-            step?: AgentStep;
-            text?: string;
-            error?: string;
+      const { reply, hadUpdate } = await readChatNdjsonStream(res.body, {
+        onChatId: (chatId) => {
+          if (!temporaryMode) setActiveChatId(chatId);
+        },
+        onUpdate: (state) => {
+          const nextMsg: ChatMessage = {
+            role: "assistant",
+            content: state.reply,
+            steps: state.steps,
+            sources: state.sources,
           };
-
-          if (event.type === "meta") {
-            if (event.chatId && !temporaryMode) {
-              setActiveChatId(event.chatId);
-            }
-            if (event.sources && event.sources.length > 0) {
-              sources = event.sources;
-              upsertAssistant();
-            }
-          } else if (event.type === "step" && event.step) {
-            mergeStep(event.step);
-            upsertAssistant();
-          } else if (event.type === "token" && event.text) {
-            reply += event.text;
-            upsertAssistant();
-          } else if (event.type === "error" && event.error) {
-            throw new Error(event.error);
+          if (!assistantMounted) {
+            assistantMounted = true;
+            setMessages((prev) => [...prev, nextMsg]);
+          } else {
+            setMessages((prev) => [...prev.slice(0, -1), nextMsg]);
           }
-        } catch (parseErr) {
-          if (parseErr instanceof Error && !(parseErr instanceof SyntaxError)) {
-            throw parseErr;
-          }
-        }
-      };
+        },
+      });
 
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const rawLine of lines) {
-          processLine(rawLine);
-        }
-      }
-      buffer += decoder.decode();
-      if (buffer.trim()) {
-        processLine(buffer);
-      }
-
-      if (!assistantMounted && !reply) throw new Error("No reply received.");
+      if (!hadUpdate && !reply) throw new Error("No reply received.");
       if (!temporaryMode) fetchChats();
     } catch (err) {
       if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
