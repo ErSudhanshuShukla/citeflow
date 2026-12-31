@@ -27,11 +27,14 @@ describe("createChatTitle", () => {
     expect(createChatTitle("   ")).toBe("New chat");
   });
 
-  it("truncates long prompts to 56 chars with ellipsis", () => {
+  it("truncates long prompts to short word-boundary titles with ellipsis", () => {
     const long = "a".repeat(80);
     const title = createChatTitle(long);
     expect(title.endsWith("...")).toBe(true);
-    expect(title.length).toBeLessThanOrEqual(59);
+    expect(title.length).toBeLessThanOrEqual(35);
+
+    const sentence = "Can you explain how MongoDB Atlas Vector Search works in detail?";
+    expect(createChatTitle(sentence)).toBe("Can you explain how MongoDB...");
   });
 });
 

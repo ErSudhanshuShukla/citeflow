@@ -10,11 +10,17 @@ import Chat from "@/models/Chat";
 import User from "@/models/User";
 import type { ChatMessage } from "@/types/chat";
 
-// Short sidebar title derived from the first user prompt
+const MAX_CHAT_TITLE_LENGTH = 32;
+
+// Short sidebar title derived from the first user prompt (word-boundary aware)
 export function createChatTitle(firstPrompt: string): string {
   const clean = firstPrompt.replace(/\s+/g, " ").trim();
   if (!clean) return "New chat";
-  return clean.length > 56 ? `${clean.slice(0, 56).trim()}...` : clean;
+  if (clean.length <= MAX_CHAT_TITLE_LENGTH) return clean;
+  const sliced = clean.slice(0, MAX_CHAT_TITLE_LENGTH);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const short = lastSpace >= 16 ? sliced.slice(0, lastSpace) : sliced;
+  return `${short.trim()}...`;
 }
 
 export interface ResolvedChatTurn {
