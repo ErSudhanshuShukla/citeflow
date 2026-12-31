@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { embedDocuments } from "@/lib/embeddings";
-import { BadRequestError, handleApiError } from "@/lib/errors";
-import { connectDB } from "@/lib/mongodb";
-import { chunkParentChild } from "@/lib/rag";
-import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
-import { createDocumentSchema, parseOrThrow } from "@/lib/validators";
+import { createKnowledgeDocument } from "@/lib/ai/knowledge";
+import { BadRequestError, handleApiError } from "@/lib/core/errors";
+import { connectDB } from "@/lib/core/mongodb";
+import {
+  assertRateLimit,
+  getQuotaKey,
+  isAdminEmail,
+} from "@/lib/security/rateLimit";
+import { assertDocCapacity, requireUser } from "@/lib/security/routeAuth";
+import { createDocumentSchema, parseOrThrow } from "@/lib/security/validators";
 import KnowledgeDoc from "@/models/Document";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 
@@ -38,6 +42,9 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
+    if (!isAdminEmail(user.email)) {
+      await assertRateLimit(getQuotaKey(user.email, user.id));
+    }
 
     const rawBody = await req.json().catch(() => null);
     const { title, content } = parseOrThrow(createDocumentSchema, rawBody);
@@ -45,46 +52,13 @@ export async function POST(req: NextRequest) {
     await connectDB();
     await assertDocCapacity(user.id, user.email, "add");
 
-    const chunks = chunkParentChild(content);
-    const embeddings = await embedDocuments(chunks.map((c) => c.text));
-
-    const doc = await KnowledgeDoc.create({
+    const document = await createKnowledgeDocument({
       userId: user.id,
       title,
-      charCount: content.length,
-      chunkCount: chunks.length,
+      content,
     });
 
-    try {
-      await KnowledgeChunk.insertMany(
-        chunks.map((chunk, i) => ({
-          userId: user.id,
-          docId: doc._id,
-          docTitle: title,
-          chunkIndex: chunk.index,
-          parentIndex: chunk.parentIndex,
-          text: chunk.text,
-          parentText: chunk.parentText,
-          embedding: embeddings[i],
-        }))
-      );
-    } catch (err) {
-      await KnowledgeDoc.deleteOne({ _id: doc._id, userId: user.id });
-      throw err;
-    }
-
-    return NextResponse.json(
-      {
-        document: {
-          id: doc._id.toString(),
-          title: doc.title,
-          charCount: doc.charCount,
-          chunkCount: chunks.length,
-          updatedAt: doc.updatedAt.toISOString(),
-        },
-      },
-      { status: 201 }
-    );
+    return NextResponse.json({ document }, { status: 201 });
   } catch (err) {
     return handleApiError(err, { route: "POST /api/documents" });
   }

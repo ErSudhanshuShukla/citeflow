@@ -1,27 +1,65 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildMemorySystemContext,
-  extractMemoryCandidates,
-} from "@/lib/memory";
+  extractMemoriesWithLLM,
+} from "@/lib/ai/memory";
 
-describe("user memory helpers", () => {
-  it("extracts explicit memory facts and preferences", () => {
-    expect(extractMemoryCandidates("Remember that I prefer TypeScript")).toEqual(
-      ["I prefer TypeScript"]
-    );
-    expect(
-      extractMemoryCandidates("Please always answer in Hinglish.")
-    ).toEqual(["always answer in Hinglish"]);
-    expect(extractMemoryCandidates("My name is Sudhanshu")).toEqual([
-      "My name is Sudhanshu",
-    ]);
+const ORIGINAL_ENV = { ...process.env };
+
+describe("user memory helpers (LLM extraction)", () => {
+  beforeEach(() => {
+    process.env.FREEAI_API_KEY = "test-freeai-key";
+    process.env.FREEAI_BASE_URL = "https://freeai.example/v1";
+    process.env.FREEAI_MODEL = "auto";
   });
 
-  it("ignores normal questions and redacted messages", () => {
-    expect(extractMemoryCandidates("How does React Server work?")).toEqual([]);
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    process.env = { ...ORIGINAL_ENV };
+  });
+
+  it("extracts natural English and Hinglish memories via FreeAI JSON output", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify([
+                    "Prefers short bullet-point answers",
+                    "Backend developer",
+                    "Prefers short bullet-point answers",
+                    "Email is [REDACTED_EMAIL]",
+                  ]),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    const extracted = await extractMemoriesWithLLM(
+      "Main backend dev hoon, mujhe short bullet points pasand hain",
+      ["Backend developer"]
+    );
+
+    // Deduplicates existing & drops redacted items
+    expect(extracted).toEqual(["Prefers short bullet-point answers"]);
+  });
+
+  it("skips extraction for redacted messages and short greetings", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
     expect(
-      extractMemoryCandidates("Remember my email is [REDACTED_EMAIL]")
+      await extractMemoriesWithLLM("Remember my email is [REDACTED_EMAIL]")
     ).toEqual([]);
+    expect(await extractMemoriesWithLLM("hi")).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("formats saved memories into a clean system context block", () => {

@@ -6,7 +6,7 @@ import {
   chunkText,
   fuseAndRerank,
   retrieveTopChunks,
-} from "@/lib/rag";
+} from "@/lib/ai/rag";
 
 describe("rag helpers", () => {
   it("keeps only the latest N messages in sliding window", () => {

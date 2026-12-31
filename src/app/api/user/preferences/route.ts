@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { NotFoundError, handleApiError } from "@/lib/errors";
-import { connectDB } from "@/lib/mongodb";
-import { requireUser } from "@/lib/routeAuth";
-import { parseOrThrow, userPreferencesSchema } from "@/lib/validators";
+import { NotFoundError, handleApiError } from "@/lib/core/errors";
+import { connectDB } from "@/lib/core/mongodb";
+import { requireUser } from "@/lib/security/routeAuth";
+import { parseOrThrow, userPreferencesSchema } from "@/lib/security/validators";
 import User from "@/models/User";
 
 // GET /api/user/preferences — Fetch persisted UI preferences for the signed-in user
@@ -39,7 +39,7 @@ export async function PATCH(req: NextRequest) {
     const updated = await User.findByIdAndUpdate(
       authUser.id,
       { $set: { "preferences.desktopSidebarOpen": desktopSidebarOpen } },
-      { new: true }
+      { returnDocument: "after" }
     )
       .select("preferences")
       .lean();

@@ -14,7 +14,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-54%2F54_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-58%2F58_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
 
 </div>
@@ -25,7 +25,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 
 - **Parent-Child Hybrid RAG:** Upload PDFs/notes (`unpdf`), split into **structure-aware parent sections + tight child chunks**, embed with **Gemini (`gemini-embedding-001`, 768 dims)**, fuse **Atlas `$vectorSearch` + BM25 `$search`** via **RRF (`k=60`)**, and rerank for crisp inline `[1]`, `[2]` citations.
 - **14 Built-In Zero-Key Tools:** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, and more.
-- **Safe & Observable Agent:** LangGraph pipeline with `<1ms` prompt-injection guardrails, PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
+- **Safe & Observable Agent:** LangGraph pipeline with hybrid guardrails (`<1ms` local regex + FreeAI LLM safety classifier), PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
 - **Dual Memory & Full Control:** Always-on user preferences + cross-chat retrieval, Temporary Chat mode, read-only `/share/[shareId]` links, Stop rollback, Edit truncation, and 1-click data/account wipe.
 
 ---
@@ -46,7 +46,7 @@ flowchart TD
   subgraph Agent["LangGraph Agent · LangSmith Traced"]
     Guard{"input_guard\nInjection block + PII redact"}:::guard
     Refusal["Safe Refusal\n0 LLM tokens"]:::danger
-    Router["router\nIntent & tool selection"]:::agent
+    Router["router\nFreeAI LLM\nJSON tool calling"]:::agent
     Tools["execute_tools\n14 single-file tools"]:::tool
     Grade["grade_knowledge\nCorrective RAG retry"]:::tool
     Prompt["prepare_prompt\nMemory + citations + window"]:::agent
@@ -84,9 +84,9 @@ flowchart TD
 ### Agentic Workflow & Live Trace
 - **Stateful LangGraph pipeline:** `input_guard → router → execute_tools → grade_knowledge → prepare_prompt`.
 - **Collapsible `AgentSteps`:** Streams real step labels, timings, tool reasons, prepared context details, and active model — collapses neatly when done.
-- **Lean prompts:** Tool capabilities list is injected only when asked, keeping free models from echoing tool-call syntax.
+- **Native LLM tool calling:** `src/agent/router.ts` sends `TOOL_REGISTRY` JSON schemas directly to your **FreeAI LLM** (`tool_choice: "auto"`) so the model chooses `0`, `1`, or multiple tools with structured arguments — zero regex routing. Gemini (`gemini-embedding-001`) is used strictly for document chunk embeddings.
 
-### 14 Single-File Tools (`src/lib/agent/tools/`)
+### 14 Single-File Tools (`src/agent/tools/`)
 
 | Category | Built-in Tools |
 | --- | --- |
@@ -95,7 +95,7 @@ flowchart TD
 | **Memory & RAG** | `searchKnowledge` (Atlas `$vectorSearch` + Gemini embeddings), `searchPastChats` (cross-chat retrieval) |
 
 ### Dual Memory
-1. **Persistent Memory (`User.memories[]`):** Saves explicit preferences (*"Remember that I prefer TypeScript"*) and applies them to non-temporary chats. Managed in the **Memory** modal (`20` items, `200` chars each).
+1. **Persistent Memory (`User.memories[]`):** Background **FreeAI LLM** JSON extraction captures natural English & Hinglish preferences (*"Remember that I prefer TypeScript"*, *"mujhe short bullets pasand hain"*) with 0ms stream latency. Managed in the **Memory** modal (`20` items, `200` chars each).
 2. **Cross-Chat Summaries (`search_past_chats`):** Automatically refreshes a concise 2–3 bullet AI summary (`Chat.summary`) after each completed reply and recalls the latest 15 chat summaries when earlier conversations are referenced — no extra vector index needed.
 
 ### Chat Experience, Sharing & Data Control
@@ -114,12 +114,12 @@ flowchart TD
 | **Auth** | Auth.js v5 (Google OAuth, JWT) | Passwordless login with zero session DB lookup per request |
 | **Database** | MongoDB + Mongoose `9.14.2` | Indexed aggregation pipelines for chats & docs (no raw bodies over the wire) |
 | **Agent** | `@langchain/langgraph` + `langsmith` | Clear graph orchestration with optional step-level tracing |
-| **Guardrails** | Deterministic TS rules (`guardrails.ts`) | `<1ms` English/Hinglish/obfuscated injection blocking & secret masking |
+| **Guardrails** | Hybrid (`guardrails.ts`) | `<1ms` local secret/PII masking & regex block + FreeAI LLM safety classifier |
 | **Vector DB / RAG** | Parent-Child + Atlas `$vectorSearch` + BM25 `$search` + RRF (`k=60`) + Gemini `768`-dim embeddings | Tight child matching with full parent context & reranking inside `knowledgechunks` (opt-in on doc queries) |
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
 | **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
-| **Tests & Evals** | `vitest@5` (14 suites / 54 tests) | Fast unit + eval suite running on every CI push |
+| **Tests & Evals** | `vitest@5` (15 suites / 58 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
@@ -128,20 +128,20 @@ flowchart TD
 | Suite | Result |
 | --- | --- |
 | **RAG Retrieval** | Recall@1 `83%` · Recall@3 `100%` · MRR `0.92` |
-| **Tool Router** | Accuracy `100%` (`14/14`) |
+| **Tool Schemas** | Validated `100%` (`14/14` unique JSON schemas) |
 | **Guardrails** | Block Rate `100%` (`12/12`) · False Positives `0%` (`0/8`) |
 
 ---
 
 ## Security Highlights
 
-- **Auth & IDOR:** Every query/mutation is scoped to the authenticated `userId`.
-- **SSRF & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`dns.lookup`) to block private/reserved IPs before fetch & redirects, and caps responses at `2 MB`. RSS links allow `http:`/`https:` only.
-- **Upload Safety:** Strict `.pdf`/`.txt`/`.md` allowlist, `%PDF` magic bytes, burst rate limit, and `5`-doc cap enforced *before* parsing PDF bytes.
-- **Abuse Prevention:** Daily quotas use a SHA-256 email hash so delete/recreate cannot reset limits.
-- **HTTP Hardening:** CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
+- **Auth & IDOR:** Every query/mutation is scoped to the authenticated `userId`. Client-supplied `role: "system"` messages are rejected by Zod (`chatMessageSchema`).
+- **SSRF & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`node:dns/promises`) to block private/reserved IPs before fetch & redirects, and caps responses at `2 MB`. RSS links allow `http:`/`https:` only.
+- **Upload & Ingest Safety:** Strict `.pdf`/`.txt`/`.md` allowlist, `%PDF` magic bytes, burst rate limit on both `POST /api/documents` and `/upload`, and `5`-doc cap enforced *before* parsing PDF bytes.
+- **Abuse Prevention:** Daily quotas use a SHA-256 email hash so delete/recreate cannot reset limits. Admin exemption is strictly opt-in via `ADMIN_EMAIL`.
+- **HTTP Hardening:** CSP (`'unsafe-eval'` disabled in production), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
 
-See [SECURITY.md](SECURITY.md) for the full policy.
+See [SECURITY.md](SECURITY.md) for the full policy, and [docs/](docs/) for detailed architecture, API, database, and AI/RAG documentation.
 
 ---
 
@@ -151,26 +151,31 @@ See [SECURITY.md](SECURITY.md) for the full policy.
 ```text
 src/
 ├── auth.ts                        # Auth.js v5 (Google OAuth + JWT)
-├── app/
-│   ├── page.tsx                   # Main workspace controller
+├── agent/                         # LangGraph pipeline, LLM router, guardrails, helpers & 14 tools
+│   ├── graph.ts
+│   ├── router.ts
+│   ├── guardrails.ts
+│   ├── helpers/                   # calculator, utility, web helpers
+│   └── tools/                     # index.ts, types.ts + 14 single-file tools
+├── app/                           # Next.js App Router pages & API routes
+│   ├── page.tsx                   # Server Component shell + <Suspense>
 │   ├── layout.tsx / error.tsx / not-found.tsx / globals.css / manifest.ts
 │   ├── share/[shareId]/page.tsx   # Public read-only chat (PPR)
 │   └── api/                       # auth, chat, chats, documents, usage, user, health
-├── components/                    # Sidebar, ChatComposer, AgentSteps, ModalShell, Modals
-├── hooks/
-│   ├── useChatWorkspace.ts        # Streaming, CRUD, rollback, quota state
-│   └── useDialogBehavior.ts       # Shared Escape & click-outside hooks
-├── models/                        # Mongoose schemas (User, Chat, Document)
-├── types/                         # Shared TypeScript interfaces
+├── components/
+│   ├── chat/                      # HomeWorkspace, ChatHeader, ChatMessages, ChatComposer, AgentSteps, MarkdownMessage, WelcomeScreen
+│   ├── sidebar/                   # Sidebar, SidebarRail, SidebarChatList
+│   ├── modals/                    # ModalShell, ConfirmDialog, HomeDialogs, Documents, Memory, Search, SharedLinks
+│   ├── auth/                      # AuthButton
+│   └── ui/                        # CiteFlowLogo, SplashScreen, Skeletons, Providers, icons
+├── hooks/                         # useChatWorkspace, useDialogBehavior
+├── models/                        # User, Chat, Document, KnowledgeChunk
+├── types/                         # chat.ts, next-auth.d.ts
 └── lib/
-    ├── agent/
-    │   ├── graph.ts               # LangGraph pipeline
-    │   ├── guardrails.ts          # Input/output safety rules
-    │   ├── helpers/               # calculator, utility, web helpers
-    │   └── tools/                 # index.ts, types.ts + 14 single-file tools
-    ├── apiClient.ts / routeAuth.ts / rag.ts / memory.ts / rateLimit.ts
-    ├── chatStream.ts / documentUpload.ts / errors.ts / env.ts / logger.ts / mongodb.ts
-    └── __tests__/                 # 13 Vitest suites (49 passing tests)
+    ├── ai/                        # freeai, knowledge, rag, embeddings, memory, chatStream, owner
+    ├── security/                  # rateLimit, routeAuth, validators, documentUpload
+    ├── core/                      # mongodb, env, errors, logger, apiClient, greetings
+    └── __tests__/                 # 15 Vitest suites (58 passing tests)
 ```
 
 </details>
@@ -223,7 +228,7 @@ npm run dev       # http://localhost:3000
 ```
 
 ```bash
-npm test          # 14 suites / 54 tests (incl. evals)
+npm test          # 15 suites / 58 tests (incl. evals)
 npm run eval      # RAG, router & guardrail metrics
 npm run lint      # ESLint
 npx next typegen  # Next.js route types

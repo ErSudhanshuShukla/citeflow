@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-/**
- * Calls `onClose` when the user presses Escape while `active` is true.
- */
+// Escape key dismissal for popovers/menus (modals use native `<dialog>`).
 export function useEscapeKey(active: boolean, onClose: () => void) {
   useEffect(() => {
     if (!active) return;

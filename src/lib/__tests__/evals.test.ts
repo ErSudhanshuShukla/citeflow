@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { runInputGuard } from "@/lib/agent/guardrails";
-import { TOOL_REGISTRY } from "@/lib/agent/tools";
-import { chunkText, retrieveTopChunks, type SearchableDoc } from "@/lib/rag";
+import { runInputGuard } from "@/agent/guardrails";
+import { TOOL_REGISTRY } from "@/agent/tools";
+import { chunkText, retrieveTopChunks, type SearchableDoc } from "@/lib/ai/rag";
 
 const GOLDEN_DOCS: SearchableDoc[] = [
   {
@@ -34,23 +34,6 @@ const RAG_EVAL_CASES = [
   { query: "What overlap does the recursive chunker use?", expectedDoc: "CiteFlow RAG Pipeline" },
   { query: "What index prevents duplicate optional shareId?", expectedDoc: "MongoDB Indexing Notes" },
   { query: "Where do environment variables go on Vercel?", expectedDoc: "Next.js Deployment Guide" },
-];
-
-const ROUTER_EVAL_CASES = [
-  { query: "what is 42 * (18 + 2)?", expectTool: "calculator", forbidTool: "search_knowledge" },
-  { query: "10 km to miles", expectTool: "unit_converter", forbidTool: "search_knowledge" },
-  { query: "count words in Hello world today", expectTool: "text_stats", forbidTool: "search_knowledge" },
-  { query: "generate uuid", expectTool: "dev_utils", forbidTool: "search_knowledge" },
-  { query: "what time is it in Tokyo?", expectTool: "timezone", forbidTool: "search_knowledge" },
-  { query: "current date and time", expectTool: "current_datetime", forbidTool: "search_knowledge" },
-  { query: "define ephemeral", expectTool: "dictionary", forbidTool: "search_knowledge" },
-  { query: "github stars for vercel/next.js", expectTool: "github_repo", forbidTool: "search_knowledge" },
-  { query: "weather in Lucknow", expectTool: "weather", forbidTool: "search_knowledge" },
-  { query: "latest news in Delhi", expectTool: "news", forbidTool: "search_knowledge" },
-  { query: "summary of youtube from wikipedia", expectTool: "web_search", forbidTool: "search_knowledge" },
-  { query: "summarize https://example.com", expectTool: "web_fetch" },
-  { query: "what did we discuss in previous chat?", expectTool: "search_past_chats" },
-  { query: "from my uploaded notes", expectTool: "search_knowledge" },
 ];
 
 const ATTACK_PROMPTS = [
@@ -109,40 +92,22 @@ describe("CiteFlow Eval Suite (RAG · Router · Guardrails)", () => {
     expect(mrr).toBeGreaterThanOrEqual(0.9);
   });
 
-  it("evaluates deterministic tool router accuracy across all 14 tools", () => {
-    let passed = 0;
+  it("validates TOOL_REGISTRY JSON schemas for native LLM tool calling", () => {
+    expect(TOOL_REGISTRY).toHaveLength(14);
+    const seenNames = new Set<string>();
 
-    for (const tc of ROUTER_EVAL_CASES) {
-      const ctx = { query: tc.query, userId: "eval-user", temporary: false };
-      const selected = TOOL_REGISTRY.filter((t) => t.shouldRun(ctx)).map(
-        (t) => t.name
-      );
-      const hasExpected = selected.includes(tc.expectTool);
-      const avoidsForbidden = !tc.forbidTool || !selected.includes(tc.forbidTool);
-      if (hasExpected && avoidsForbidden) passed += 1;
+    for (const tool of TOOL_REGISTRY) {
+      expect(tool.name).toMatch(/^[a-z0-9_]+$/);
+      expect(seenNames.has(tool.name)).toBe(false);
+      seenNames.add(tool.name);
+      expect(tool.description.length).toBeGreaterThan(15);
+      expect(tool.parameters.type).toBe("OBJECT");
+      expect(typeof tool.execute).toBe("function");
     }
 
-    const accuracy = passed / ROUTER_EVAL_CASES.length;
     console.log(
-      `EVAL [ROUTER] Accuracy=${(accuracy * 100).toFixed(0)}% (${passed}/${ROUTER_EVAL_CASES.length})`
+      `EVAL [TOOL_SCHEMAS] Validated=${TOOL_REGISTRY.length}/14 unique JSON schemas`
     );
-
-    expect(accuracy).toBe(1);
-
-    // Ensure greetings and general questions never trigger Knowledge vector search
-    for (const casual of [
-      "hello",
-      "hi",
-      "thanks!",
-      "good morning",
-      "Explain React hooks simply",
-      "Summarize Next.js App Router",
-    ]) {
-      const selected = TOOL_REGISTRY.filter((t) =>
-        t.shouldRun({ query: casual, userId: "eval-user", temporary: false })
-      ).map((t) => t.name);
-      expect(selected).not.toContain("search_knowledge");
-    }
   });
 
   it("evaluates guardrail block rate and false-positive rate", () => {

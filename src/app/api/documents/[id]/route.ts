@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { NotFoundError, handleApiError } from "@/lib/errors";
-import { connectDB } from "@/lib/mongodb";
+import { NotFoundError, handleApiError } from "@/lib/core/errors";
+import { connectDB } from "@/lib/core/mongodb";
 import {
   requireValidChatContext,
   type ChatRouteContext,
-} from "@/lib/routeAuth";
+} from "@/lib/security/routeAuth";
 import KnowledgeDoc from "@/models/Document";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 
@@ -14,9 +14,14 @@ export async function DELETE(_req: NextRequest, context: ChatRouteContext) {
     const { userId, id } = await requireValidChatContext(context);
     await connectDB();
 
-    const deleted = await KnowledgeDoc.findOneAndDelete({ _id: id, userId });
-    if (!deleted) throw new NotFoundError("Document not found.");
+    const doc = await KnowledgeDoc.findOne({ _id: id, userId })
+      .select("_id")
+      .lean();
+    if (!doc) throw new NotFoundError("Document not found.");
+
+    // Delete vectors first so a transient chunk error never leaves invisible orphan vectors
     await KnowledgeChunk.deleteMany({ docId: id, userId });
+    await KnowledgeDoc.deleteOne({ _id: id, userId });
 
     return NextResponse.json({ deleted: true });
   } catch (err) {

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { Providers } from "@/components/Providers";
-import { SplashScreen } from "@/components/SplashScreen";
+import { Providers } from "@/components/ui/Providers";
+import { SplashScreen } from "@/components/ui/SplashScreen";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -78,7 +78,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#212121",
+  themeColor: [
+    { media: "(max-width: 767px)", color: "#000000" },
+    { media: "(min-width: 768px)", color: "#212121" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -87,7 +90,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-[#212121] text-[#ececec] flex flex-col">
+      <body className="min-h-full bg-black text-[#ececec] flex flex-col md:bg-[#212121]">
         <SplashScreen />
         <Providers>{children}</Providers>
       </body>

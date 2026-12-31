@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
-import { logger } from "@/lib/logger";
-import { connectDB } from "@/lib/mongodb";
+import { logger } from "@/lib/core/logger";
+import { connectDB } from "@/lib/core/mongodb";
 
 // GET /api/health — Lightweight readiness endpoint for uptime checks & deployment verification
 export async function GET() {

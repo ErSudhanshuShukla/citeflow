@@ -3,7 +3,7 @@ import {
   createChatTitle,
   createTextStream,
   replaceMessagesFromIndex,
-} from "@/lib/chatStream";
+} from "@/lib/ai/chatStream";
 
 function makeSseStream(chunks: string[], delayMs = 0) {
   const encoder = new TextEncoder();

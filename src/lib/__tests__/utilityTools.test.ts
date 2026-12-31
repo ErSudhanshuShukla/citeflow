@@ -6,7 +6,7 @@ import {
   isSafePublicUrl,
   tryConvertUnit,
   tryRunDevUtility,
-} from "@/lib/agent/helpers/utility";
+} from "@/agent/helpers/utility";
 
 describe("utilityTools", () => {
   it("converts length, weight, temperature, and data units accurately", () => {

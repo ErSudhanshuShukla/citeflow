@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiJson } from "@/lib/apiClient";
+import { apiJson } from "@/lib/core/apiClient";
 import {
   FREEAI_MODELS,
   type AgentStep,

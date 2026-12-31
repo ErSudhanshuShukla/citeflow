@@ -1,98 +1,36 @@
 import { NextRequest } from "next/server";
-import { runCiteFlowAgent } from "@/lib/agent/graph";
-import { sanitizeOutputText } from "@/lib/agent/guardrails";
+import { runCiteFlowAgent } from "@/agent/graph";
+import { sanitizeOutputText } from "@/agent/guardrails";
 import {
   createTextStream,
   resolveOrCreateChat,
   rollbackAbortedTurn,
   saveAssistantReply,
-} from "@/lib/chatStream";
-import { getServerEnv } from "@/lib/env";
-import { ExternalServiceError, handleApiError } from "@/lib/errors";
-import { logger } from "@/lib/logger";
-import { applySlidingWindow } from "@/lib/rag";
+} from "@/lib/ai/chatStream";
+import { freeAiChatStreamWithFallback } from "@/lib/ai/freeai";
+import { getServerEnv } from "@/lib/core/env";
+import { ExternalServiceError, handleApiError } from "@/lib/core/errors";
+import { logger } from "@/lib/core/logger";
+import { applySlidingWindow } from "@/lib/ai/rag";
 import {
   assertRateLimit,
   consumeDailyQuota,
   getQuotaKey,
   isAdminEmail,
-} from "@/lib/rateLimit";
-import { requireUser } from "@/lib/routeAuth";
-import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
+} from "@/lib/security/rateLimit";
+import { requireUser } from "@/lib/security/routeAuth";
+import { chatRequestSchema, parseOrThrow } from "@/lib/security/validators";
 import {
   FREEAI_MODELS,
   type AgentStep,
   type SourceCitation,
 } from "@/types/chat";
 
-const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
-
 type StreamEvent =
   | { type: "meta"; chatId?: string; model?: string; sources?: SourceCitation[] }
   | { type: "step"; step: AgentStep }
   | { type: "token"; text: string }
   | { type: "error"; error: string };
-
-// Try the requested model first, then fall back to the other free models on transient failures
-async function fetchUpstreamWithFallback({
-  baseUrl,
-  apiKey,
-  preferredModel,
-  messages,
-  signal,
-}: {
-  baseUrl: string;
-  apiKey: string;
-  preferredModel: string;
-  messages: { role: string; content: string }[];
-  signal: AbortSignal;
-}) {
-  const candidates = [
-    preferredModel,
-    ...FREEAI_MODELS.map((m) => m.id).filter((id) => id !== preferredModel),
-  ];
-
-  let lastStatus = 502;
-  let lastErrorText = "Upstream AI service unavailable.";
-
-  for (let i = 0; i < candidates.length; i++) {
-    const model = candidates[i];
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({ model, stream: true, messages }),
-      signal,
-    });
-
-    if (response.ok) {
-      if (i > 0) {
-        logger.info("Fell back to alternate FreeAI model", {
-          preferredModel,
-          usedModel: model,
-        });
-      }
-      return { response, usedModel: model };
-    }
-
-    lastStatus = response.status;
-    lastErrorText = await response.text();
-
-    if (!RETRYABLE_STATUSES.has(response.status)) break;
-
-    logger.warn("FreeAI model busy, trying fallback", {
-      model,
-      status: response.status,
-    });
-  }
-
-  throw new ExternalServiceError(
-    `FreeAI API error (${lastStatus}): ${lastErrorText}`,
-    lastStatus
-  );
-}
 
 // Server-only chat endpoint: runs LangGraph agent + LangSmith tracing and streams NDJSON events
 export async function POST(req: NextRequest) {
@@ -133,10 +71,10 @@ export async function POST(req: NextRequest) {
     const activeChatId = chatTurn?.chatId ?? null;
     let assistantSaved = false;
 
-    const persistReply = async (content: string) => {
+    const persistReply = async (content: string, sanitizedUserText?: string) => {
       if (!activeChatId || req.signal.aborted || assistantSaved) return;
       assistantSaved = true;
-      await saveAssistantReply(activeChatId, userId, content);
+      await saveAssistantReply(activeChatId, userId, content, sanitizedUserText);
     };
 
     const encoder = new TextEncoder();
@@ -184,7 +122,7 @@ export async function POST(req: NextRequest) {
             });
           }
 
-          // 2. Stream LLM response using existing fallback logic
+          // 2. Stream via FreeAI (auto-fallback on 429/5xx)
           const genStartedAt = Date.now();
           send({
             type: "step",
@@ -196,7 +134,7 @@ export async function POST(req: NextRequest) {
           });
 
           const { response: upstream, usedModel } =
-            await fetchUpstreamWithFallback({
+            await freeAiChatStreamWithFallback({
               baseUrl: env.FREEAI_BASE_URL,
               apiKey: env.FREEAI_API_KEY,
               preferredModel: model,
@@ -209,6 +147,9 @@ export async function POST(req: NextRequest) {
 
           send({ type: "meta", model: usedModel });
 
+          const sanitizedUserText =
+            agent.sanitizedMessages[agent.sanitizedMessages.length - 1]?.content;
+
           const isSSE =
             (upstream.headers.get("content-type") || "").includes(
               "text/event-stream"
@@ -220,13 +161,13 @@ export async function POST(req: NextRequest) {
               data?.choices?.[0]?.message?.content ?? "No reply received."
             );
             send({ type: "token", text: reply });
-            await persistReply(reply);
+            await persistReply(reply, sanitizedUserText);
           } else {
             const textStream = createTextStream({
               upstreamBody: upstream.body,
               signal: req.signal,
               onComplete: async (fullText) => {
-                await persistReply(sanitizeOutputText(fullText));
+                await persistReply(sanitizeOutputText(fullText), sanitizedUserText);
               },
             });
 

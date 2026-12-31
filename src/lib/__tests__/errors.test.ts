@@ -6,8 +6,8 @@ import {
   NotFoundError,
   UnauthorizedError,
   handleApiError,
-} from "@/lib/errors";
-import { RateLimitError } from "@/lib/rateLimit";
+} from "@/lib/core/errors";
+import { RateLimitError } from "@/lib/security/rateLimit";
 
 describe("errors", () => {
   it("creates AppError subclasses with expected HTTP statuses", () => {

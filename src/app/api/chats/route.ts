@@ -1,9 +1,9 @@
 import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
-import { handleApiError } from "@/lib/errors";
-import { connectDB } from "@/lib/mongodb";
-import { requireUser } from "@/lib/routeAuth";
-import { createChatSchema, parseOrThrow } from "@/lib/validators";
+import { handleApiError } from "@/lib/core/errors";
+import { connectDB } from "@/lib/core/mongodb";
+import { requireUser } from "@/lib/security/routeAuth";
+import { createChatSchema, parseOrThrow } from "@/lib/security/validators";
 import Chat from "@/models/Chat";
 import KnowledgeDoc from "@/models/Document";
 import KnowledgeChunk from "@/models/KnowledgeChunk";

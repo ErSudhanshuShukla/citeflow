@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { connectDB } from "@/lib/mongodb";
-import { logger } from "@/lib/logger";
+import { connectDB } from "@/lib/core/mongodb";
+import { logger } from "@/lib/core/logger";
 import User from "@/models/User";
 
 // Auth.js v5 automatically reads AUTH_SECRET, AUTH_GOOGLE_ID, and AUTH_GOOGLE_SECRET from .env.local
@@ -31,7 +31,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             email: user.email.toLowerCase(),
             image: avatar,
           },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: "after" }
         );
 
         return true;

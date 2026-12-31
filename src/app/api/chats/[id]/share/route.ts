@@ -1,11 +1,11 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { NotFoundError, handleApiError } from "@/lib/errors";
-import { connectDB } from "@/lib/mongodb";
+import { NotFoundError, handleApiError } from "@/lib/core/errors";
+import { connectDB } from "@/lib/core/mongodb";
 import {
   requireValidChatContext,
   type ChatRouteContext,
-} from "@/lib/routeAuth";
+} from "@/lib/security/routeAuth";
 import Chat from "@/models/Chat";
 
 // POST /api/chats/[id]/share — Enable public read-only sharing
@@ -46,7 +46,7 @@ export async function DELETE(_req: NextRequest, context: ChatRouteContext) {
     const updated = await Chat.findOneAndUpdate(
       { _id: id, userId },
       { $set: { isShared: false }, $unset: { shareId: "" } },
-      { new: true, timestamps: false }
+      { returnDocument: "after", timestamps: false }
     );
     if (!updated) throw new NotFoundError("Chat not found.");
 

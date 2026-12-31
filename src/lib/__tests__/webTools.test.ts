@@ -9,7 +9,7 @@ import {
   extractWebSearchQuery,
   formatTimeInZone,
   parseRssHeadlines,
-} from "@/lib/agent/helpers/web";
+} from "@/agent/helpers/web";
 
 describe("webTools helpers", () => {
   it("extracts and formats timezones", () => {

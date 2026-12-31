@@ -3,7 +3,7 @@ import {
   getAllowedUploadKind,
   isPdfMagicBytes,
   sanitizeDocTitle,
-} from "@/lib/documentUpload";
+} from "@/lib/security/documentUpload";
 
 describe("documentUpload helpers", () => {
   it("strictly allows only .pdf, .txt, and .md extensions", () => {

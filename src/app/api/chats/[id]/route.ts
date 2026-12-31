@@ -3,13 +3,13 @@ import {
   BadRequestError,
   NotFoundError,
   handleApiError,
-} from "@/lib/errors";
-import { connectDB } from "@/lib/mongodb";
+} from "@/lib/core/errors";
+import { connectDB } from "@/lib/core/mongodb";
 import {
   requireValidChatContext,
   type ChatRouteContext,
-} from "@/lib/routeAuth";
-import { parseOrThrow, updateChatSchema } from "@/lib/validators";
+} from "@/lib/security/routeAuth";
+import { parseOrThrow, updateChatSchema } from "@/lib/security/validators";
 import Chat from "@/models/Chat";
 
 // GET /api/chats/[id] — Fetch a single conversation with all messages
@@ -59,7 +59,7 @@ export async function PATCH(req: NextRequest, context: ChatRouteContext) {
     const updated = await Chat.findOneAndUpdate(
       { _id: id, userId },
       { $set: updates },
-      { new: true }
+      { returnDocument: "after" }
     )
       .select("_id title model updatedAt isPinned isShared shareId")
       .lean();

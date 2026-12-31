@@ -7,7 +7,8 @@ import {
   consumeDailyQuota,
   getDailyUsage,
   getQuotaKey,
-} from "@/lib/rateLimit";
+  isAdminEmail,
+} from "@/lib/security/rateLimit";
 
 describe("rateLimit & daily quota (local fallback)", () => {
   it("enforces burst limit per user", async () => {
@@ -44,5 +45,18 @@ describe("rateLimit & daily quota (local fallback)", () => {
     expect(first).toBe(recreated);
     expect(first).not.toContain("gmail.com");
     expect(getQuotaKey("other@gmail.com", "mongo-id-1")).not.toBe(first);
+  });
+
+  it("treats admin exemption strictly as opt-in via ADMIN_EMAIL env var", () => {
+    const prev = process.env.ADMIN_EMAIL;
+    delete process.env.ADMIN_EMAIL;
+    expect(isAdminEmail("er.sudhanshushukla@gmail.com")).toBe(false);
+
+    process.env.ADMIN_EMAIL = "owner@example.com, admin@example.com";
+    expect(isAdminEmail("OWNER@example.com")).toBe(true);
+    expect(isAdminEmail("user@example.com")).toBe(false);
+
+    if (prev === undefined) delete process.env.ADMIN_EMAIL;
+    else process.env.ADMIN_EMAIL = prev;
   });
 });

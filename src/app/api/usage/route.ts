@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { handleApiError } from "@/lib/errors";
+import { handleApiError } from "@/lib/core/errors";
 import {
   MAX_DOCUMENTS_PER_USER,
   getDailyUsage,
   getQuotaKey,
   isAdminEmail,
-} from "@/lib/rateLimit";
-import { requireUser } from "@/lib/routeAuth";
+} from "@/lib/security/rateLimit";
+import { requireUser } from "@/lib/security/routeAuth";
 
 // GET /api/usage — Returns the signed-in user's remaining daily message quota
 export async function GET() {

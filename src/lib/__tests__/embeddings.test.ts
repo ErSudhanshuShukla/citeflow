@@ -3,8 +3,8 @@ import {
   EMBEDDING_DIMENSIONS,
   embedDocuments,
   embedQuery,
-} from "@/lib/embeddings";
-import { ExternalServiceError } from "@/lib/errors";
+} from "@/lib/ai/embeddings";
+import { ExternalServiceError } from "@/lib/core/errors";
 
 const ORIGINAL_ENV = { ...process.env };
 

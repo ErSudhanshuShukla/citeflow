@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "An intelligent AI workspace for cited answers, live tools, and persistent memory.",
     start_url: "/",
     display: "standalone",
-    background_color: "#212121",
-    theme_color: "#212121",
+    background_color: "#000000",
+    theme_color: "#000000",
     orientation: "portrait-primary",
     icons: [
       {

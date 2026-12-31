@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChatMessages } from "@/components/ChatMessages";
-import { CiteFlowLogo } from "@/components/CiteFlowLogo";
-import { ConversationSkeleton } from "@/components/Skeletons";
-import { connectDB } from "@/lib/mongodb";
+import { ChatMessages } from "@/components/chat/ChatMessages";
+import { CiteFlowLogo } from "@/components/ui/CiteFlowLogo";
+import { ConversationSkeleton } from "@/components/ui/Skeletons";
+import { connectDB } from "@/lib/core/mongodb";
 import Chat from "@/models/Chat";
 import { FREEAI_MODELS } from "@/types/chat";
 
@@ -67,7 +67,7 @@ async function SharedChatContent({
   if (!chat) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center bg-[#212121] px-4 text-center text-[#ececec]">
-        <CiteFlowLogo className="mb-4 h-10 w-10 text-white" />
+        <CiteFlowLogo className="mb-4 size-10 text-white" />
         <h1 className="text-xl font-semibold text-white">
           Shared chat not found
         </h1>

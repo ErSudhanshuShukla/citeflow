@@ -1,20 +1,11 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { BadRequestError, NotFoundError, handleApiError } from "@/lib/errors";
-import { MAX_MEMORIES_PER_USER, MAX_MEMORY_LENGTH } from "@/lib/memory";
-import { connectDB } from "@/lib/mongodb";
-import { requireUser } from "@/lib/routeAuth";
-import { parseOrThrow } from "@/lib/validators";
+import { BadRequestError, NotFoundError, handleApiError } from "@/lib/core/errors";
+import { MAX_MEMORIES_PER_USER } from "@/lib/ai/memory";
+import { connectDB } from "@/lib/core/mongodb";
+import { requireUser } from "@/lib/security/routeAuth";
+import { createMemorySchema, parseOrThrow } from "@/lib/security/validators";
 import User from "@/models/User";
-
-const createMemorySchema = z.object({
-  content: z
-    .string()
-    .trim()
-    .min(3, "Memory must be at least 3 characters.")
-    .max(MAX_MEMORY_LENGTH, `Memory must be under ${MAX_MEMORY_LENGTH} characters.`),
-});
 
 // GET /api/user/memory — List the signed-in user's saved memories
 export async function GET() {
@@ -105,9 +96,10 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ cleared: true });
     }
 
-    await User.findByIdAndUpdate(authUser.id, {
+    const updated = await User.findByIdAndUpdate(authUser.id, {
       $pull: { memories: { id } },
     });
+    if (!updated) throw new NotFoundError("User not found.");
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, { route: "DELETE /api/user/memory" });

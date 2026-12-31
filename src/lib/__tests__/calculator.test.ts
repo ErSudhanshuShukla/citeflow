@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   extractMathExpression,
   safeCalculate,
-} from "@/lib/agent/helpers/calculator";
+} from "@/agent/helpers/calculator";
 
 describe("safe calculator tool", () => {
   it("extracts arithmetic expressions from natural language prompts", () => {
