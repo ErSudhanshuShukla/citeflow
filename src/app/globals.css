@@ -32,32 +32,36 @@ a {
   touch-action: manipulation;
 }
 
-/* Subtle thin scrollbar + stable gutter (zero layout shift on scroll) */
+/* Subtle Antigravity-style thin inset scrollbar + stable gutter */
 .scrollbar-thin {
   scroll-behavior: smooth;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
 .scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
+  height: 8px;
 }
 
-.scrollbar-thin::-webkit-scrollbar-track {
+.scrollbar-thin::-webkit-scrollbar-track,
+.scrollbar-thin::-webkit-scrollbar-corner {
   background: transparent;
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.18);
+  border: 2px solid transparent;
   border-radius: 9999px;
+  background-clip: content-box;
   transition: background-color 150ms ease;
 }
 
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background-color: rgba(255, 255, 255, 0.34);
 }
 
 .scrollbar-thin::-webkit-scrollbar-button {

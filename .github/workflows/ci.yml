@@ -34,3 +34,6 @@ jobs:
 
       - name: Run TypeScript check
         run: npx tsc --noEmit --noUnusedLocals --noUnusedParameters
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate

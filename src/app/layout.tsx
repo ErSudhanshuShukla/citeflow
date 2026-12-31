@@ -14,10 +14,45 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const SITE_URL = process.env.AUTH_URL || "https://citeflow-ai.vercel.app";
+const SITE_DESCRIPTION =
+  "An intelligent AI workspace for cited answers, live tools, and persistent memory.";
+
 export const metadata: Metadata = {
-  title: "CiteFlow",
-  description:
-    "An intelligent AI workspace for cited answers, live tools, and persistent memory.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "CiteFlow",
+    template: "%s · CiteFlow",
+  },
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "CiteFlow",
+    title: "CiteFlow",
+    description: SITE_DESCRIPTION,
+    url: "/",
+    images: [
+      {
+        url: "/icons/icon-512.png",
+        width: 512,
+        height: 512,
+        alt: "CiteFlow",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary",
+    title: "CiteFlow",
+    description: SITE_DESCRIPTION,
+    images: ["/icons/icon-512.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },

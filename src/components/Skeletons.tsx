@@ -12,7 +12,7 @@ export function WorkspaceSkeleton() {
 
       {/* Matches mobile prompt rows sitting directly above the composer */}
       <div className="mb-5 flex flex-col gap-3 md:hidden">
-        {Array.from({ length: 3 }).map((_, index) => (
+        {Array.from({ length: 4 }).map((_, index) => (
           <div key={index} className="flex items-center gap-3 px-1 py-1">
             <div className="size-4.5 shrink-0 animate-pulse rounded-full bg-white/6" />
             <div className="h-4 w-48 animate-pulse rounded-lg bg-white/6" />
@@ -34,6 +34,7 @@ export function WorkspaceSkeleton() {
       <div className="mt-4 hidden gap-2 md:flex">
         <div className="h-9 w-40 animate-pulse rounded-full bg-white/5" />
         <div className="h-9 w-40 animate-pulse rounded-full bg-white/5" />
+        <div className="h-9 w-44 animate-pulse rounded-full bg-white/5" />
         <div className="h-9 w-36 animate-pulse rounded-full bg-white/5" />
       </div>
     </main>

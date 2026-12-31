@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChatMessages } from "@/components/ChatMessages";
 import { CiteFlowLogo } from "@/components/CiteFlowLogo";
@@ -10,6 +11,40 @@ type SharedPageProps = {
   params: Promise<{ shareId: string }>;
 };
 
+const SHARE_TOKEN_REGEX = /^[A-Za-z0-9_-]{8,32}$/;
+
+// Dynamic title + noindex so shared read-only chats stay link-only and out of search engines
+export async function generateMetadata({
+  params,
+}: SharedPageProps): Promise<Metadata> {
+  const { shareId } = await params;
+  const base: Metadata = {
+    title: "Shared chat",
+    description: "Read-only shared conversation on CiteFlow.",
+    robots: { index: false, follow: false },
+  };
+
+  if (!SHARE_TOKEN_REGEX.test(shareId)) return base;
+
+  try {
+    await connectDB();
+    const chat = await Chat.findOne({ shareId, isShared: true })
+      .select("title")
+      .lean();
+    if (!chat?.title) return base;
+    return {
+      ...base,
+      title: chat.title,
+      openGraph: {
+        title: `${chat.title} · CiteFlow`,
+        description: "Read-only shared conversation on CiteFlow.",
+      },
+    };
+  } catch {
+    return base;
+  }
+}
+
 async function SharedChatContent({
   params,
 }: {
@@ -18,7 +53,7 @@ async function SharedChatContent({
   const { shareId } = await params;
 
   // Skip DB connection/query entirely for malformed share tokens
-  const isValidToken = /^[A-Za-z0-9_-]{8,32}$/.test(shareId);
+  const isValidToken = SHARE_TOKEN_REGEX.test(shareId);
   let chat = null;
   if (isValidToken) {
     await connectDB();

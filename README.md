@@ -1,168 +1,241 @@
+<div align="center">
+
 # CiteFlow
 
-A production-ready, mobile-first **Applied AI Workspace** built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith**, and **Hybrid RAG**.  
-It combines real-time streaming chat, citation-backed PDF/note Q&A, **14 modular zero-key agent tools**, **input/output guardrails**, **dual memory** (persistent preferences + cross-chat retrieval), read-only public chat sharing, and **Upstash Redis tiered quotas** with a clean, responsive UI.
+**An intelligent AI workspace for cited answers, live tools, and persistent memory.**
+
+Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith**, and **Hybrid RAG** — mobile-first, installable as a PWA, and hardened for production.
+
+[**🚀 Live Demo — citeflow-ai.vercel.app**](https://citeflow-ai.vercel.app)
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-citeflow--ai.vercel.app-10B981?style=flat-square&logo=vercel)](https://citeflow-ai.vercel.app)
+![Next.js](https://img.shields.io/badge/Next.js-16.5-000000?style=flat-square&logo=nextdotjs)
+![React](https://img.shields.io/badge/React-19.3-149ECA?style=flat-square&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-49%2F49_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
+
+</div>
+
+---
+
+## Why CiteFlow?
+
+- **Cited Document Q&A:** Upload PDFs/notes (`unpdf`) and get inline `[1]`, `[2]` citations with clickable source preview pills — zero vector-DB cost.
+- **14 Built-In Zero-Key Tools:** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, and more.
+- **Safe & Observable Agent:** LangGraph pipeline with `<1ms` prompt-injection guardrails, PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
+- **Dual Memory & Full Control:** Always-on user preferences + cross-chat retrieval, Temporary Chat mode, read-only `/share/[shareId]` links, Stop rollback, Edit truncation, and 1-click data/account wipe.
 
 ---
 
 ## Architecture
 
+Vertical flow designed to stay crisp and readable on both **mobile** and **desktop**:
+
 ```mermaid
-flowchart LR
-  User["User (Next.js 16 UI)"] --> Auth["Auth.js v5 (Google OAuth)"]
-  User --> ChatAPI["POST /api/chat (NDJSON stream)"]
-  ChatAPI --> Quota["Upstash Redis\n(8/min burst · 25/day quota · admin bypass)"]
-  Quota --> Graph["LangGraph StateGraph (LangSmith traced)"]
-  Graph --> Guard["input_guard\n(injection block + PII redaction)"]
-  Guard -->|blocked| Refusal["Safe Refusal (0 LLM tokens)"]
-  Guard -->|safe| Router["router"]
-  Router --> Tools["execute_tools\n(14 single-file tools)"]
-  Tools --> Grade["grade_knowledge\n(Corrective RAG retry)"]
-  Grade --> Prompt["prepare_prompt\n(Memory + tools + citations + window)"]
-  Prompt --> LLM["OpenAI-compatible LLM Stream\n(auto model fallback)"]
-  LLM --> Mask["Output Secret Masking"]
-  Mask --> User
-  Tools --> DB[("MongoDB\n(Users · Chats · KnowledgeDocs)")]
+flowchart TD
+  User(["User · Next.js 16 PWA"]):::client
+
+  subgraph Gate["Auth & Traffic Control"]
+    Auth["Auth.js v5 · Google OAuth"]:::auth
+    Quota["Upstash Redis Quotas\n8/min burst · 25/day UTC\nSHA-256 email key"]:::auth
+  end
+
+  subgraph Agent["LangGraph Agent · LangSmith Traced"]
+    Guard{"input_guard\nInjection block + PII redact"}:::guard
+    Refusal["Safe Refusal\n0 LLM tokens"]:::danger
+    Router["router\nIntent & tool selection"]:::agent
+    Tools["execute_tools\n14 single-file tools"]:::tool
+    Grade["grade_knowledge\nCorrective RAG retry"]:::tool
+    Prompt["prepare_prompt\nMemory + citations + window"]:::agent
+  end
+
+  subgraph Output["Generation & Safety"]
+    LLM["OpenAI-compatible Stream\nAuto 3-model fallback"]:::llm
+    Mask["Output Secret Masking\nStream + DB persistence"]:::guard
+  end
+
+  DB[("MongoDB Atlas\nUsers · Chats · KnowledgeDocs")]:::db
+
+  User --> Auth
+  User --> Quota
+  Quota --> Guard
+  Guard -->|blocked| Refusal --> User
+  Guard -->|safe| Router --> Tools --> Grade --> Prompt --> LLM --> Mask --> User
+  Tools <--> DB
+  Prompt <--> DB
+
+  classDef client fill:#1d4ed8,stroke:#60a5fa,color:#ffffff,stroke-width:1.5px
+  classDef auth fill:#6d28d9,stroke:#a78bfa,color:#ffffff,stroke-width:1.5px
+  classDef agent fill:#4338ca,stroke:#818cf8,color:#ffffff,stroke-width:1.5px
+  classDef guard fill:#b45309,stroke:#fbbf24,color:#ffffff,stroke-width:1.5px
+  classDef tool fill:#0f766e,stroke:#2dd4bf,color:#ffffff,stroke-width:1.5px
+  classDef llm fill:#047857,stroke:#34d399,color:#ffffff,stroke-width:1.5px
+  classDef danger fill:#b91c1c,stroke:#f87171,color:#ffffff,stroke-width:1.5px
+  classDef db fill:#334155,stroke:#94a3b8,color:#ffffff,stroke-width:1.5px
 ```
 
 ---
 
-## What Was Used & Why
+## Core Features
 
-| Layer | Technology | Why It Was Chosen |
+### Agentic Workflow & Live Trace
+- **Stateful LangGraph pipeline:** `input_guard → router → execute_tools → grade_knowledge → prepare_prompt`.
+- **Collapsible `AgentSteps`:** Streams real step labels, timings, tool reasons, prepared context details, and active model — collapses neatly when done.
+- **Lean prompts:** Tool capabilities list is injected only when asked, keeping free models from echoing tool-call syntax.
+
+### 14 Single-File Tools (`src/lib/agent/tools/`)
+
+| Category | Built-in Tools |
+| --- | --- |
+| **Compute & Dev** | `calculator`, `unitConverter`, `textStats`, `devUtils` (UUID/Base64/JSON), `timezone`, `currentDateTime` |
+| **Web & Live Data** | `weather` (Open-Meteo), `news` (Google RSS), `webSearch` (DDG + Wiki), `webFetch` (SSRF-safe), `githubRepo`, `dictionary` |
+| **Memory & RAG** | `searchKnowledge` (Hybrid BM25 + Cosine RAG), `searchPastChats` (cross-chat retrieval) |
+
+### Dual Memory
+1. **Persistent Memory (`User.memories[]`):** Saves explicit preferences (*"Remember that I prefer TypeScript"*) and applies them to non-temporary chats. Managed in the **Memory** modal (`20` items, `200` chars each).
+2. **Cross-Chat Search (`search_past_chats`):** Pulls relevant context from the user's previous 20 chats when earlier conversations are referenced.
+
+### Chat Experience, Sharing & Data Control
+- **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort, `Ctrl+K` search, **Temporary Chat**, **Edit & resend**, **Stop** (rolls back DB turn & restores composer), clickable citation pills, scroll-to-bottom button, and offline/limit banner.
+- **Read-Only Sharing:** 1-click copy `/share/<shareId>`, `Shared links` table modal, single/all revoke with confirm dialogs.
+- **Data Control:** **Clear all data** (chats + shared links + Knowledge docs + memories) and **Delete account** (full wipe + sign out).
+- **Installable PWA:** `/manifest.webmanifest`, crisp PNG icons (`192`, `512`, maskable, `180` Apple touch) + `/icon.svg`, and minimal `/sw.js`.
+
+---
+
+## Tech Stack & Why
+
+| Layer | Choice | Why |
 | --- | --- | --- |
-| **Framework & UI** | Next.js `16.5.3` (App Router, Turbopack, `cacheComponents`, `partialPrefetching`), React `19.3.1`, Tailwind CSS `4.3.5` | Fast streaming SSR/PPR for public `/share/[shareId]` pages, clean App Router API routes, zero-runtime utility styling. |
-| **Auth** | Auth.js v5 (`next-auth@5.0.0-beta.32`, Google OAuth, JWT strategy) | Secure, passwordless login without managing session DB lookups on every API call. |
-| **Database** | MongoDB + Mongoose `9.14.2` (compound & partial indexes + aggregation pipelines) | Flexible document storage for chat histories, chunked RAG docs, and user memories. Sidebar list uses an aggregation pipeline returning metadata only (never message bodies). |
-| **Agent Orchestration** | `@langchain/langgraph` + `@langchain/core` | Turns chat handling into a clear, stateful graph (`input_guard → router → execute_tools → grade_knowledge → prepare_prompt`) with live step streaming to the UI. |
-| **Observability** | `langsmith` (`traceable`) | Traces every graph run, guardrail check, retriever call, and tool execution with latency/errors (opt-in via env vars; zero impact when disabled). |
-| **Guardrails** | Deterministic input/output rules (`src/lib/agent/guardrails.ts`) | `<1ms` latency and **zero extra LLM calls** — blocks prompt-injection / secret-extraction attempts, redacts PII/keys before calling the LLM, and masks accidental secret leaks on output. |
-| **Hybrid RAG** | Custom recursive chunker + **BM25 + TF-IDF Cosine** + **RRF (`k=60`)** + reranker (`src/lib/rag.ts`) | Pure TypeScript, zero vector-DB cost. BM25 catches exact terms/error codes, Cosine captures broader overlap, RRF fuses both, and reranking boosts phrase/title hits for `[1]`, `[2]` citations. |
-| **PDF Upload** | `unpdf` (`src/app/api/documents/upload/route.ts`) | Serverless-friendly PDF text extraction on Vercel with zero external S3 storage cost, `%PDF` magic-byte check, strict `.pdf`/`.txt`/`.md` allowlist, and 4 MB cap. |
-| **Rate Limiting & Quotas** | `@upstash/ratelimit` + `@upstash/redis` (with local in-memory fallback) | Protects the free LLM tier on serverless deployments (`8 req/min` burst, `25 messages/day` UTC quota keyed by **SHA-256 email hash** to prevent delete/recreate reset, `5` docs cap, admin email exempt). |
-| **Validation & Errors** | `zod` + custom `AppError` hierarchy + `winston` | Rejects malformed payloads before DB/LLM calls, returns safe JSON errors with `Retry-After` on `429`, and logs structured server diagnostics (file logs skipped on Vercel). |
-| **Testing & Evals** | `vitest@5` (13 suites / 49 tests) + `npm run eval` | Fast TypeScript unit tests & eval suite covering RAG (`Recall@1=83%`, `Recall@3=100%`, `MRR=0.92`), tool routing (`100%`), guardrails (`100%` block / `0%` FPR), stream stop/abort & edit truncation, SSRF checks, validators, PDF upload rules, memory extraction, and SHA-256 quotas. |
+| **App & UI** | Next.js `16.5.3`, React `19.3.1`, Tailwind `4.3.5` | Fast streaming App Router, PPR for `/share/[shareId]`, minimal CSS |
+| **Auth** | Auth.js v5 (Google OAuth, JWT) | Passwordless login with zero session DB lookup per request |
+| **Database** | MongoDB + Mongoose `9.14.2` | Indexed aggregation pipelines for chats & docs (no raw bodies over the wire) |
+| **Agent** | `@langchain/langgraph` + `langsmith` | Clear graph orchestration with optional step-level tracing |
+| **Guardrails** | Deterministic TS rules (`guardrails.ts`) | `<1ms` English/Hinglish/obfuscated injection blocking & secret masking |
+| **Hybrid RAG** | BM25 + TF-IDF Cosine + RRF (`k=60`) | Pure TypeScript, zero vector-DB cost, citation-ready reranking |
+| **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
+| **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
+| **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
+| **Tests & Evals** | `vitest@5` (13 suites / 49 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
-## Key Features
+## Eval Snapshot (`npm run eval`)
 
-### Agentic Workflow & Live Process UI
-- **LangGraph pipeline:** `input_guard → router → execute_tools → grade_knowledge (Corrective RAG retry) → prepare_prompt`.
-- **Collapsible `AgentSteps` trace:** Shows ChatGPT-style live steps while running (`Checking safety`, `Searching Knowledge`, `Calculating`, `Writing answer`) with real per-step timings, tool selection reasons, prepared context summary, and model used — collapsing cleanly when complete.
-- **On-demand capabilities prompt:** Reads from `TOOL_REGISTRY` only when the user asks about capabilities/tools, keeping everyday prompts lean so free models don't echo tool-call syntax.
-
-### 14 Single-File Zero-Key Tools (`src/lib/agent/tools/`)
-Each tool lives in its own focused, documented file:
-- **Local / Compute:** `calculator` (safe recursive-descent parser, no `eval`), `unitConverter`, `textStats`, `devUtils` (UUID, Base64, JSON), `timezone`, `currentDateTime`
-- **Web & External:** `webSearch` (DuckDuckGo + Wikipedia fallback), `webFetch` (SSRF-safe with manual redirect check), `weather` (Open-Meteo live city/region forecast), `news` (Google News RSS headlines), `githubRepo`, `dictionary`
-- **Memory & RAG:** `searchKnowledge` (Hybrid BM25 + Cosine RAG), `searchPastChats` (cross-chat retrieval)
-
-### Dual Memory System
-1. **Persistent User Memory (`User.memories[]`):** Captures explicit preferences (*"Remember that I prefer TypeScript"*, *"Always answer in Hinglish"*) and injects them into every non-temporary chat. Managed via the **`Memory`** modal (`New chat → Knowledge → Memory → Shared links`) with `+ Add`, confirm dialogs, `Clear all`, and a `20` item / `200` character limit.
-2. **Reactive Cross-Chat Search (`search_past_chats`):** Searches the user's previous 20 saved chats when earlier discussions are referenced (skipped in Temporary Chat mode and excludes the active chat).
-
-### Chat Management, Sharing & Security
-- **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort toggle, `Ctrl+K` Search, **Temporary Chat** (zero DB writes), **Edit & resend** user messages, **clickable citation preview pills**, scroll-to-bottom button, tool-powered starter prompts, and offline/daily-limit status banner.
-- **Read-Only Sharing:** 1-click copy link (`/share/<shareId>`), `Shared links` table modal, instant revoke & revoke-all with confirmation dialogs, token regex validation before DB lookup.
-- **Full Data Control:** **`Clear all data`** (chats + shared links + Knowledge docs + saved memories) and **`Delete account`** (wipes user profile + all owned data + signs out).
-- **Hardening:** Strict CSP & security headers (`nosniff`, `DENY`, `Referrer-Policy`, `Permissions-Policy`), `userId` scoping on every query/mutation (IDOR-safe), SSRF redirect protection, and zero secrets in client bundles.
-- **Installable PWA:** Ships with `/manifest.webmanifest` and a minimal network-first service worker (`/sw.js`) so CiteFlow installs cleanly on mobile and desktop.
+| Suite | Result |
+| --- | --- |
+| **RAG Retrieval** | Recall@1 `83%` · Recall@3 `100%` · MRR `0.92` |
+| **Tool Router** | Accuracy `100%` (`14/14`) |
+| **Guardrails** | Block Rate `100%` (`12/12`) · False Positives `0%` (`0/8`) |
 
 ---
 
-## Project Structure
+## Security Highlights
+
+- **Auth & IDOR:** Every query/mutation is scoped to the authenticated `userId`.
+- **SSRF & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`dns.lookup`) to block private/reserved IPs before fetch & redirects, and caps responses at `2 MB`. RSS links allow `http:`/`https:` only.
+- **Upload Safety:** Strict `.pdf`/`.txt`/`.md` allowlist, `%PDF` magic bytes, burst rate limit, and `5`-doc cap enforced *before* parsing PDF bytes.
+- **Abuse Prevention:** Daily quotas use a SHA-256 email hash so delete/recreate cannot reset limits.
+- **HTTP Hardening:** CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
+
+See [SECURITY.md](SECURITY.md) for the full policy.
+
+---
+
+<details>
+<summary><b>📁 Project Structure</b></summary>
 
 ```text
 src/
 ├── auth.ts                        # Auth.js v5 (Google OAuth + JWT)
 ├── app/
 │   ├── page.tsx                   # Main workspace controller
-│   ├── layout.tsx / error.tsx / not-found.tsx / globals.css / icon.svg
+│   ├── layout.tsx / error.tsx / not-found.tsx / globals.css / manifest.ts
 │   ├── share/[shareId]/page.tsx   # Public read-only chat (PPR)
-│   └── api/
-│       ├── auth/[...nextauth]/
-│       ├── chat/                  # NDJSON stream (LangGraph + Guardrails + Quotas)
-│       ├── chats/                 # CRUD, share/revoke, clear-all-data
-│       ├── documents/             # Knowledge CRUD + PDF upload (unpdf)
-│       ├── usage/                 # Daily quota status
-│       ├── user/                  # account, memory, preferences
-│       └── health/                # Liveness & DB check
-├── components/                    # Modular UI (Sidebar, ChatComposer, AgentSteps, Modals)
+│   └── api/                       # auth, chat, chats, documents, usage, user, health
+├── components/                    # Sidebar, ChatComposer, AgentSteps, ModalShell, Modals
 ├── hooks/
-│   ├── useChatWorkspace.ts        # Streaming, CRUD, and quota state
-│   └── useDialogBehavior.ts       # Shared useEscapeKey & useClickOutside hooks
+│   ├── useChatWorkspace.ts        # Streaming, CRUD, rollback, quota state
+│   └── useDialogBehavior.ts       # Shared Escape & click-outside hooks
 ├── models/                        # Mongoose schemas (User, Chat, Document)
-├── types/                         # Shared TS interfaces
+├── types/                         # Shared TypeScript interfaces
 └── lib/
     ├── agent/
     │   ├── graph.ts               # LangGraph pipeline
     │   ├── guardrails.ts          # Input/output safety rules
-    │   ├── helpers/               # Pure helpers (calculator, utility, web)
+    │   ├── helpers/               # calculator, utility, web helpers
     │   └── tools/                 # index.ts, types.ts + 14 single-file tools
-    ├── rag.ts / memory.ts / rateLimit.ts / documentUpload.ts
-    ├── chatStream.ts / errors.ts / env.ts / logger.ts / mongodb.ts / validators.ts
-    └── __tests__/                 # 13 Vitest suites (49 passing tests incl. evals)
+    ├── apiClient.ts / routeAuth.ts / rag.ts / memory.ts / rateLimit.ts
+    ├── chatStream.ts / documentUpload.ts / errors.ts / env.ts / logger.ts / mongodb.ts
+    └── __tests__/                 # 13 Vitest suites (49 passing tests)
 ```
 
----
+</details>
 
-## Environment Variables
+<details>
+<summary><b>🔐 Environment Variables</b></summary>
 
 Copy `.env.example` to `.env.local` (never commit `.env.local`):
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `MONGODB_URI` | Yes | MongoDB connection string (local or Atlas) |
-| `AUTH_SECRET` | Yes | Secret for Auth.js JWT signing (`npx auth secret`) |
+| `MONGODB_URI` | Yes | MongoDB connection string |
+| `AUTH_SECRET` | Yes | JWT secret (`npx auth secret`) |
 | `AUTH_GOOGLE_ID` | Yes | Google OAuth Client ID |
 | `AUTH_GOOGLE_SECRET` | Yes | Google OAuth Client Secret |
-| `AUTH_URL` | Prod | Deployed origin (e.g. `https://your-app.vercel.app`) |
+| `AUTH_URL` | Prod | Deployed origin (`https://your-app.vercel.app`) |
 | `FREEAI_API_KEY` | Yes | OpenAI-compatible API key |
-| `FREEAI_BASE_URL` | Yes | API base URL (e.g. `https://www.freeai.com/api/v1`) |
-| `FREEAI_MODEL` | No | Default model ID (`auto/chat:free`) |
-| `ADMIN_EMAIL` | No | Comma-separated email(s) exempt from quotas & doc caps |
-| `UPSTASH_REDIS_REST_URL` | Prod | Upstash Redis URL for distributed quotas |
+| `FREEAI_BASE_URL` | Yes | API base URL |
+| `FREEAI_MODEL` | No | Default model (`auto/chat:free`) |
+| `ADMIN_EMAIL` | No | Comma-separated exempt email(s) |
+| `UPSTASH_REDIS_REST_URL` | Prod | Upstash Redis URL |
 | `UPSTASH_REDIS_REST_TOKEN` | Prod | Upstash Redis token |
-| `LANGSMITH_TRACING` | No | Set `true` to enable LangSmith traces |
+| `LANGSMITH_TRACING` | No | `true` to enable LangSmith traces |
 | `LANGSMITH_API_KEY` | No | LangSmith API key |
-| `LANGSMITH_PROJECT` | No | LangSmith project name (`citeflow`) |
+| `LANGSMITH_PROJECT` | No | LangSmith project (`citeflow`) |
+| `LOG_LEVEL` | No | Winston log level (`debug` / `info`) |
+
+</details>
+
+<details>
+<summary><b>🚀 Deployment Checklist (Vercel)</b></summary>
+
+1. Create a **MongoDB Atlas** cluster (allow Vercel access or `0.0.0.0/0`).
+2. Add Google OAuth redirect URI: `https://<your-domain>/api/auth/callback/google`.
+3. Create an **Upstash Redis** database and copy REST URL & token.
+4. Set all required env vars in Vercel project settings.
+5. Deploy and verify `GET /api/health` returns `status: "ok"`.
+
+</details>
 
 ---
 
-## Local Development & Verification
+## Local Development
 
 ```bash
 npm install
-npm run dev
+npm run dev       # http://localhost:3000
 ```
-
-Open `http://localhost:3000`.
 
 ```bash
-npm test                                               # 13 suites / 49 tests
-npm run eval                                           # RAG, router & guardrail eval suite
-npm run lint                                           # ESLint (0 errors/warnings)
-npx next typegen                                       # Generate Next.js route types
-npx tsc --noEmit --noUnusedLocals --noUnusedParameters # Strict TS + unused checks
-npm run build                                          # Production build check
+npm test          # 13 suites / 49 tests (incl. evals)
+npm run eval      # RAG, router & guardrail metrics
+npm run lint      # ESLint
+npx next typegen  # Next.js route types
+npx tsc --noEmit  # Strict TypeScript check
+npm run build     # Production build
 ```
-
----
-
-## Deployment Checklist (Vercel)
-1. Provision **MongoDB Atlas** cluster (allow Vercel IP access or `0.0.0.0/0`).
-2. Add Google OAuth redirect URI: `https://<your-domain>/api/auth/callback/google`.
-3. Create an **Upstash Redis** database and copy `UPSTASH_REDIS_REST_URL` / `TOKEN`.
-4. Add all required environment variables (plus optional `ADMIN_EMAIL` & `LANGSMITH_*`) in Vercel project settings.
-5. Deploy — `/api/health` confirms the app and DB connection are healthy.
 
 ---
 
 ## License
 
-**Proprietary — All Rights Reserved.** This repository is publicly visible strictly for portfolio review and hiring evaluation. Copying, modifying, redistributing, or deploying without written permission is prohibited. See [LICENSE](LICENSE) for full terms.
+**Proprietary — All Rights Reserved.** Publicly visible strictly for portfolio review and hiring evaluation. Copying, modifying, redistributing, or deploying without written permission is prohibited. See [LICENSE](LICENSE) for full terms.
 
 ## Author
 
-**Sudhanshu Shukla** — [GitHub](https://github.com/ersudhanshushukla) · [LinkedIn](https://www.linkedin.com/in/ersudhanshushukla) · [Portfolio](https://sudhanshushukla.vercel.app) · `er.sudhanshushukla@gmail.com`
+**Sudhanshu Shukla**  
+[GitHub](https://github.com/ersudhanshushukla) · [LinkedIn](https://www.linkedin.com/in/ersudhanshushukla) · [Portfolio](https://sudhanshushukla.vercel.app) · `er.sudhanshushukla@gmail.com`

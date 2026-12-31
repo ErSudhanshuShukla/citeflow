@@ -2,8 +2,8 @@
 
 import { useCallback, useRef, useState } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
-import { LogoutIcon, TrashIcon } from "@/components/icons";
-import { useClickOutside } from "@/hooks/useDialogBehavior";
+import { LogoutIcon, TrashIcon, UserMinusIcon } from "@/components/icons";
+import { useClickOutside, useEscapeKey } from "@/hooks/useDialogBehavior";
 
 interface AuthButtonProps {
   variant?: "header" | "sidebar" | "rail";
@@ -59,6 +59,7 @@ export function AuthButton({
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   useClickOutside(menuOpen, [menuRef], closeMenu);
+  useEscapeKey(menuOpen, closeMenu);
 
   if (status === "loading" || session === undefined) {
     return <div className="size-9 animate-pulse rounded-full bg-white/10" />;
@@ -72,6 +73,8 @@ export function AuthButton({
         <div className="relative" ref={menuRef}>
           {menuOpen && (
             <div
+              role="menu"
+              aria-label="Account menu"
               className={`animate-dialog-in absolute bottom-full z-50 mb-2 w-60 overflow-hidden rounded-2xl border border-white/10 bg-[#2f2f2f] p-1.5 shadow-2xl shadow-black/60 ${
                 isRail
                   ? align === "right"
@@ -80,7 +83,7 @@ export function AuthButton({
                   : "left-0 right-0 w-auto"
               }`}
             >
-              <div className="flex items-center gap-2.5 rounded-xl bg-white/6 px-3 py-2.5">
+              <div className="flex items-center gap-2.5 px-2.5 py-2">
                 <UserAvatar
                   src={session.user.image}
                   name={session.user.name}
@@ -98,38 +101,47 @@ export function AuthButton({
                 </div>
               </div>
 
+              {(onClearAllChats || onDeleteAccount) && (
+                <>
+                  <div className="my-1.5 h-px bg-white/8" />
+
+                  {onClearAllChats && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onClearAllChats();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-[#d4d4d4] transition hover:bg-red-500/12 hover:text-red-200"
+                    >
+                      <TrashIcon className="h-4 w-4 text-[#a3a3a3]" />
+                      <span>Clear all data</span>
+                    </button>
+                  )}
+
+                  {onDeleteAccount && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDeleteAccount();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-red-400 transition hover:bg-red-500/15 hover:text-red-200"
+                    >
+                      <UserMinusIcon className="h-4 w-4" />
+                      <span>Delete account</span>
+                    </button>
+                  )}
+                </>
+              )}
+
               <div className="my-1.5 h-px bg-white/8" />
-
-              {onClearAllChats && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onClearAllChats();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
-                >
-                  <TrashIcon className="h-4 w-4" />
-                  <span>Clear all data</span>
-                </button>
-              )}
-
-              {onDeleteAccount && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDeleteAccount();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-red-400 transition hover:bg-red-500/20 hover:text-red-200"
-                >
-                  <TrashIcon className="h-4 w-4" />
-                  <span>Delete account</span>
-                </button>
-              )}
 
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
                   if (onLogout) {
@@ -138,7 +150,7 @@ export function AuthButton({
                     signOut({ redirectTo: "/" });
                   }
                 }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[#ececec] transition hover:bg-white/8"
+                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-[#ececec] transition hover:bg-white/8"
               >
                 <LogoutIcon className="h-4 w-4 text-[#b4b4b4]" />
                 <span>Log out</span>
@@ -151,6 +163,8 @@ export function AuthButton({
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Open account menu"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
               className="flex h-10 w-10 items-center justify-center rounded-full transition hover:bg-white/8"
             >
               <UserAvatar
@@ -163,6 +177,8 @@ export function AuthButton({
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
               className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-white/8"
             >
               <UserAvatar
