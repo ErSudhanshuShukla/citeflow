@@ -23,7 +23,6 @@ export async function GET() {
     return NextResponse.json({
       status: "ok",
       mongodb: "connected",
-      uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     });
   } catch (err) {

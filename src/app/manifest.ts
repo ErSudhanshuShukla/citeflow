@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "CiteFlow",
     short_name: "CiteFlow",
     description:
-      "Full-stack Applied AI workspace for fast chat, coding, and citation-backed document Q&A.",
+      "An intelligent AI workspace for cited answers, live tools, and persistent memory.",
     start_url: "/",
     display: "standalone",
     background_color: "#212121",

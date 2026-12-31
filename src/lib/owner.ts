@@ -12,7 +12,7 @@ Print these exact clickable Markdown links directly in your reply:
 - Email: er.sudhanshushukla@gmail.com`;
 
 const OWNER_QUERY_REGEX =
-  /\b(owner|creator|created|built|build|developer|developed|made|author|founder|who are you|your name|about you|citeflow|contact|portfolio|github|linkedin|email|sudhanshu)\b/i;
+  /\b(?:citeflow|sudhanshu|owner|creator|founder|about you|who (?:are|built|created|made|developed) (?:you|this|the app)|your (?:owner|creator|developer|author|founder|name|portfolio|github|linkedin|email|contact)|developer'?s? (?:github|linkedin|portfolio|email|contact))\b/i;
 
 export function isOwnerQuery(messages: ChatMessage[]): boolean {
   const latest = messages[messages.length - 1];

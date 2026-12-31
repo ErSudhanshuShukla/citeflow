@@ -162,7 +162,11 @@ export interface DevUtilityResult {
 export function tryRunDevUtility(query: string): DevUtilityResult | null {
   const trimmed = query.trim();
 
-  if (/\b(generate|create|new|give me)\b.*\buuid\b|\buuid\b/i.test(trimmed)) {
+  if (
+    /\b(?:generate|create|new|make|give me|random)\b.{0,20}\buuid\b|^uuid\s*[?!.]*$/i.test(
+      trimmed
+    )
+  ) {
     const id = crypto.randomUUID();
     return { action: "Generated UUID", detail: id, output: id };
   }
@@ -221,6 +225,44 @@ export function extractPublicUrl(query: string): string | null {
   return isSafePublicUrl(candidate) ? candidate : null;
 }
 
+// Checks whether a literal IPv4 or IPv6 address belongs to a private/reserved range
+export function isPrivateIpAddress(rawIp: string): boolean {
+  const ip = rawIp.toLowerCase().replace(/^\[|\]$/g, "");
+
+  // IPv6 loopback, unspecified, link-local, unique-local, discard/CGNAT, 6to4, or IPv4-mapped
+  if (ip.includes(":")) {
+    if (
+      ip === "::1" ||
+      ip === "::" ||
+      ip.startsWith("fe80:") ||
+      ip.startsWith("fc") ||
+      ip.startsWith("fd") ||
+      ip.startsWith("100:") ||
+      ip.startsWith("2002:") ||
+      ip.startsWith("::ffff:")
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  // IPv4 private/reserved/multicast ranges
+  const ipv4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!ipv4) return false;
+
+  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+  return (
+    a === 10 ||
+    a === 127 ||
+    a === 0 ||
+    a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) || // CGNAT
+    (a === 169 && b === 254) || // Link-local / cloud metadata
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
+}
+
 // Blocks localhost, credentials, private/reserved IPv4 & IPv6 ranges (including IPv4-mapped IPv6)
 export function isSafePublicUrl(rawUrl: string): boolean {
   try {
@@ -244,37 +286,7 @@ export function isSafePublicUrl(rawUrl: string): boolean {
       return false;
     }
 
-    // Block IPv6 literals that are loopback, private (fc/fd), link-local (fe80), or IPv4-mapped
-    if (host.startsWith("[") && host.endsWith("]")) {
-      const ipv6 = host.slice(1, -1);
-      if (
-        ipv6 === "::1" ||
-        ipv6 === "::" ||
-        ipv6.startsWith("fe80:") ||
-        ipv6.startsWith("fc") ||
-        ipv6.startsWith("fd") ||
-        ipv6.startsWith("::ffff:")
-      ) {
-        return false;
-      }
-    }
-
-    // Block private/reserved IPv4 literals (decimal/hex/octal are normalized by URL parser)
-    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-    if (ipv4) {
-      const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
-      if (
-        a === 10 ||
-        a === 127 ||
-        a === 0 ||
-        (a === 100 && b >= 64 && b <= 127) || // CGNAT
-        (a === 169 && b === 254) || // Link-local / cloud metadata
-        (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168)
-      ) {
-        return false;
-      }
-    }
+    if (isPrivateIpAddress(host)) return false;
 
     return true;
   } catch {

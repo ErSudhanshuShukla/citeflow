@@ -26,6 +26,17 @@ describe("isOwnerQuery", () => {
     expect(
       isOwnerQuery([{ role: "user", content: "Summarize a topic simply" }])
     ).toBe(false);
+    expect(
+      isOwnerQuery([{ role: "user", content: "How to build a REST API?" }])
+    ).toBe(false);
+    expect(
+      isOwnerQuery([
+        { role: "user", content: "github stars for vercel/next.js" },
+      ])
+    ).toBe(false);
+    expect(
+      isOwnerQuery([{ role: "user", content: "Write a cold email" }])
+    ).toBe(false);
     expect(isOwnerQuery([])).toBe(false);
   });
 

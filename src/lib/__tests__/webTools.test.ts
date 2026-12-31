@@ -58,6 +58,9 @@ describe("webTools helpers", () => {
     expect(extractWeatherLocation("What is the weather in Mumbai today?")).toBe(
       "Mumbai"
     );
+    expect(
+      extractWeatherLocation("What is the weather like in Mumbai?")
+    ).toBe("Mumbai");
     expect(extractWeatherLocation("mausam")).toBe("New Delhi");
     expect(extractWeatherLocation("hello")).toBeNull();
     expect(describeWeatherCode(0)).toBe("Clear sky");

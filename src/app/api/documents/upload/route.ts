@@ -11,6 +11,7 @@ import {
 import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { chunkText } from "@/lib/rag";
+import { assertRateLimit, getQuotaKey, isAdminEmail } from "@/lib/rateLimit";
 import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import KnowledgeDoc from "@/models/Document";
 
@@ -18,6 +19,9 @@ import KnowledgeDoc from "@/models/Document";
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
+    if (!isAdminEmail(user.email)) {
+      await assertRateLimit(getQuotaKey(user.email, user.id));
+    }
 
     const formData = await req.formData().catch(() => null);
     const file = formData?.get("file");

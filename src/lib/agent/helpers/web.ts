@@ -116,10 +116,11 @@ export function extractWeatherLocation(query: string): string | null {
   }
 
   const inMatch = query.match(
-    /\b(?:weather|temperature|forecast|mausam|temp)(?:\s+in|\s+for|\s+at|\s+of)?\s+([a-zA-Z][a-zA-Z\s,.-]{1,40})/i
+    /\b(?:weather|temperature|forecast|mausam|temp)(?:\s+like)?(?:\s+(?:in|for|at|of))?\s+([a-zA-Z][a-zA-Z\s,.-]{1,40})/i
   );
   if (inMatch?.[1]) {
     const cleaned = inMatch[1]
+      .replace(/^(?:like|in|for|at|of|is)\s+/i, "")
       .replace(/\b(today|now|right now|currently|please)\b/gi, "")
       .replace(/[?!.,]+$/, "")
       .trim();

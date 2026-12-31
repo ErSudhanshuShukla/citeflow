@@ -14,21 +14,35 @@ export const dateTimeTool: AgentTool = {
   shouldRun: (ctx) => DATE_TIME_PATTERN.test(ctx.query),
   execute: traceable(
     async (): Promise<ToolResult> => {
-      const formatted = new Date().toLocaleString("en-US", {
+      const now = new Date();
+      const ist = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Kolkata",
         weekday: "long",
         year: "numeric",
         month: "long",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
+        hour12: true,
         timeZoneName: "short",
-      });
+      }).format(now);
+      const utc = new Intl.DateTimeFormat("en-US", {
+        timeZone: "UTC",
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZoneName: "short",
+      }).format(now);
 
       return {
         name: "current_datetime",
         label: "Checked date & time",
-        detail: formatted,
-        contextBlock: `Current date and time: ${formatted}`,
+        detail: `${ist} · UTC`,
+        contextBlock: `Current date and time:\n- IST (Asia/Kolkata): ${ist}\n- UTC: ${utc}`,
       };
     },
     { name: "tool:current_datetime", run_type: "tool" }

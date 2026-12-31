@@ -27,6 +27,10 @@ describe("utilityTools", () => {
   it("runs dev utilities safely (UUID, Base64, JSON)", () => {
     const uuid = tryRunDevUtility("generate uuid");
     expect(uuid?.output).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(tryRunDevUtility("What is a UUID?")).toBeNull();
+    expect(
+      tryRunDevUtility("How do I store UUIDs in MongoDB?")
+    ).toBeNull();
 
     expect(tryRunDevUtility("base64 encode hello")?.output).toBe("aGVsbG8=");
     expect(tryRunDevUtility("base64 decode aGVsbG8=")?.output).toBe("hello");
@@ -47,6 +51,8 @@ describe("utilityTools", () => {
     expect(isSafePublicUrl("http://[::ffff:127.0.0.1]")).toBe(false);
     expect(isSafePublicUrl("http://[fe80::1]")).toBe(false);
     expect(isSafePublicUrl("http://100.64.0.1")).toBe(false);
+    expect(isSafePublicUrl("http://224.0.0.1")).toBe(false);
+    expect(isSafePublicUrl("http://[2002:7f00:0001::]")).toBe(false);
     expect(isSafePublicUrl("http://user:pass@example.com")).toBe(false);
     expect(isSafePublicUrl("http://localhost./")).toBe(false);
     expect(extractPublicUrl("Summarize https://example.com/page.")).toBe(

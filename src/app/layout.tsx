@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "CiteFlow",
   description:
-    "Full-stack Next.js + TypeScript Applied AI workspace for fast chat, coding, and citation-backed document Q&A.",
+    "An intelligent AI workspace for cited answers, live tools, and persistent memory.",
   appleWebApp: {
     capable: true,
     title: "CiteFlow",
