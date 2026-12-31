@@ -24,7 +24,6 @@ const chatSchema = new Schema(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     title: {
       type: String,
@@ -68,11 +67,8 @@ chatSchema.index(
   }
 );
 
-// Partial index speeds up querying a user's actively shared chats
-chatSchema.index(
-  { userId: 1, updatedAt: -1 },
-  { partialFilterExpression: { isShared: true } }
-);
+// Covers search_past_chats (sort updatedAt desc) and single-field userId lookups
+chatSchema.index({ userId: 1, updatedAt: -1 });
 
 export type IChat = InferSchemaType<typeof chatSchema>;
 

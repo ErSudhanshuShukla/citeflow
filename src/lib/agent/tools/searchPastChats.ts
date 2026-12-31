@@ -25,8 +25,10 @@ const runPastChatSearch = traceable(
         ? { userId, _id: { $ne: excludeChatId } }
         : { userId };
 
-    const chats = await Chat.find(filter)
-      .select("_id title messages")
+    const chats = await Chat.find(filter, {
+      title: 1,
+      messages: { $slice: -20 },
+    })
       .sort({ updatedAt: -1 })
       .limit(20)
       .lean();

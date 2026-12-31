@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { NextRequest, NextResponse } from "next/server";
 import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
@@ -6,24 +7,40 @@ import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import { createDocumentSchema, parseOrThrow } from "@/lib/validators";
 import KnowledgeDoc from "@/models/Document";
 
-// GET /api/documents — List user's saved knowledge documents (omits raw chunk text)
+interface KnowledgeDocProjection {
+  _id: mongoose.Types.ObjectId;
+  title: string;
+  charCount: number;
+  chunkCount: number;
+  updatedAt: Date;
+}
+
+// GET /api/documents — Fast aggregation pipeline for document metadata (never transfers chunk text)
 export async function GET() {
   try {
     const user = await requireUser();
 
     await connectDB();
-    const docs = await KnowledgeDoc.find({ userId: user.id })
-      .select("_id title charCount chunks updatedAt")
-      .sort({ updatedAt: -1 })
-      .limit(30)
-      .lean();
+    const docs = await KnowledgeDoc.aggregate<KnowledgeDocProjection>([
+      { $match: { userId: new mongoose.Types.ObjectId(user.id) } },
+      { $sort: { updatedAt: -1 } },
+      { $limit: 30 },
+      {
+        $project: {
+          title: 1,
+          charCount: 1,
+          chunkCount: { $size: { $ifNull: ["$chunks", []] } },
+          updatedAt: 1,
+        },
+      },
+    ]);
 
     return NextResponse.json({
       documents: docs.map((doc) => ({
         id: doc._id.toString(),
         title: doc.title,
         charCount: doc.charCount,
-        chunkCount: doc.chunks.length,
+        chunkCount: doc.chunkCount,
         updatedAt: doc.updatedAt.toISOString(),
       })),
     });
