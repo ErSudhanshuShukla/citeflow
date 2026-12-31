@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChatMessages } from "@/components/ChatMessages";
 import { CiteFlowLogo } from "@/components/CiteFlowLogo";
+import { ConversationSkeleton } from "@/components/Skeletons";
 import { connectDB } from "@/lib/mongodb";
 import Chat from "@/models/Chat";
 import { FREEAI_MODELS } from "@/types/chat";
@@ -87,55 +88,57 @@ async function SharedChatContent({
     FREEAI_MODELS.find((m) => m.id === chat.model)?.label ?? chat.model;
 
   return (
-    <div className="scrollbar-thin flex h-dvh flex-col overflow-y-auto bg-[#212121] text-[#ececec]">
-      {/* Minimal read-only header */}
-      <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-white/8 bg-[#212121]/90 px-4 backdrop-blur-md">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
+      {/* Fixed header matching main workspace height & style */}
+      <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/6 bg-black px-4 md:h-14 md:bg-[#212121]">
         <Link href="/" className="flex items-center gap-2 text-white">
-          <CiteFlowLogo className="h-5 w-5" />
-          <span className="text-[15px] font-semibold tracking-tight">
+          <CiteFlowLogo className="size-5.5 md:size-5" />
+          <span className="text-[17px] font-semibold tracking-tight md:text-[15px]">
             CiteFlow
           </span>
         </Link>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span className="hidden rounded-full border border-white/10 bg-white/6 px-2.5 py-1 text-[11px] font-medium text-[#b4b4b4] sm:inline">
             Read-only · {modelLabel}
           </span>
           <Link
             href="/"
-            className="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#0d0d0d] transition hover:bg-[#e5e5e5]"
+            className="rounded-full bg-white px-3.5 py-1.5 text-xs font-medium text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-95"
           >
             Try CiteFlow
           </Link>
         </div>
       </header>
 
-      {/* Read-only conversation body */}
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-        <div className="mb-8 border-b border-white/8 pb-5">
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            {chat.title}
-          </h1>
-          <p className="mt-1.5 text-xs text-[#9b9b9b]">
-            Shared read-only conversation ·{" "}
-            {new Date(chat.updatedAt).toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })}
-          </p>
-        </div>
+      {/* Scrollable conversation body matching main page scrollbar & spacing */}
+      <main className="scrollbar-thin flex-1 overflow-y-auto px-4 py-6">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+          <div className="border-b border-white/8 pb-4">
+            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+              {chat.title}
+            </h1>
+            <p className="mt-1 text-xs text-[#9b9b9b]">
+              Shared read-only conversation ·{" "}
+              {new Date(chat.updatedAt).toLocaleDateString("en-IN", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </p>
+          </div>
 
-        <div className="flex flex-col gap-6">
           <ChatMessages messages={chat.messages} />
+          <div className="h-2" />
         </div>
       </main>
 
-      <footer className="border-t border-white/6 px-4 py-5 text-center text-xs text-[#8e8e8e]">
+      {/* Fixed footer matching main workspace safe-area spacing */}
+      <footer className="shrink-0 border-t border-white/6 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 text-center text-[11px] text-[#8e8e8e] md:bg-[#212121]">
         This is a read-only shared chat from CiteFlow.{" "}
         <Link
           href="/"
-          className="text-[#d4d4d4] underline underline-offset-2 hover:text-white"
+          className="text-[#d4d4d4] underline underline-offset-2 transition hover:text-white"
         >
           Start your own chat
         </Link>
@@ -148,8 +151,16 @@ export default function SharedChatPage({ params }: SharedPageProps) {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-dvh items-center justify-center bg-[#212121] text-sm text-[#9b9b9b]">
-          Loading shared chat...
+        <div className="flex h-dvh w-full flex-col overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
+          <header className="flex h-16 shrink-0 items-center justify-between border-b border-white/6 px-4 md:h-14">
+            <div className="flex items-center gap-2 text-white">
+              <CiteFlowLogo className="size-5.5 md:size-5" />
+              <span className="text-[17px] font-semibold tracking-tight md:text-[15px]">
+                CiteFlow
+              </span>
+            </div>
+          </header>
+          <ConversationSkeleton />
         </div>
       }
     >
