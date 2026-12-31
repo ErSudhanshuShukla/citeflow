@@ -158,23 +158,16 @@ export async function runCiteFlowAgent({
         };
       }
 
-      // Only keep the safety step in the finished trace if it blocked or redacted something
-      if (check.redactions.length > 0) {
-        emit({
-          id: "guard",
-          label: "Checked safety",
-          detail: `Redacted ${check.redactions.join(", ")}`,
-          status: "done",
-          durationMs,
-        });
-      } else {
-        emit({
-          id: "guard",
-          label: "Checked safety",
-          status: "skipped",
-          durationMs,
-        });
-      }
+      emit({
+        id: "guard",
+        label: "Checked safety",
+        detail:
+          check.redactions.length > 0
+            ? `Redacted ${check.redactions.join(", ")}`
+            : "Passed safety checks",
+        status: "done",
+        durationMs,
+      });
 
       if (check.sanitizedQuery !== state.query) {
         const updatedMessages = state.messages.map((msg, idx) =>
@@ -222,23 +215,16 @@ export async function runCiteFlowAgent({
         );
       }
 
-      // Only keep the router step in the finished trace when tools/context were selected
-      if (detailParts.length > 0) {
-        emit({
-          id: "route",
-          label: "Analyzed request",
-          detail: `Selected: ${detailParts.join(" · ")}`,
-          status: "done",
-          durationMs: Date.now() - startedAt,
-        });
-      } else {
-        emit({
-          id: "route",
-          label: "Analyzed request",
-          status: "skipped",
-          durationMs: Date.now() - startedAt,
-        });
-      }
+      emit({
+        id: "route",
+        label: "Analyzed request",
+        detail:
+          detailParts.length > 0
+            ? `Selected: ${detailParts.join(" · ")}`
+            : "Direct answer",
+        status: "done",
+        durationMs: Date.now() - startedAt,
+      });
 
       return { includeOwnerInfo, includeCapabilities, selectedTools };
     })
