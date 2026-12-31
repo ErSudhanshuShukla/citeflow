@@ -1,23 +1,48 @@
 import mongoose from "mongoose";
 import { traceable } from "langsmith/traceable";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
-import { VECTOR_INDEX_NAME, embedQuery } from "@/lib/embeddings";
+import {
+  TEXT_INDEX_NAME,
+  VECTOR_INDEX_NAME,
+  embedQuery,
+} from "@/lib/embeddings";
+import { logger } from "@/lib/logger";
 import { connectDB } from "@/lib/mongodb";
-import type { RetrievedChunk } from "@/lib/rag";
+import {
+  fuseAndRerank,
+  type HybridCandidateRow,
+  type RetrievedChunk,
+} from "@/lib/rag";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 
-// Trigger Atlas Vector Search ONLY when the user explicitly references their saved files/notes
+// Trigger Atlas Hybrid RAG ONLY when the user explicitly references their saved files/notes
 const KNOWLEDGE_QUERY_PATTERN =
   /\b(notes?|pdfs?|documents?|docs?|uploaded|knowledge|files?|sources?|resume|cv|syllabus|report|according to|from my|in my|mere notes)\b/i;
 
-const MIN_VECTOR_SCORE = 0.72;
-const VECTOR_TOP_K = 4;
+const MIN_VECTOR_SCORE = 0.7;
+const CANDIDATE_LIMIT = 12;
+const HYBRID_TOP_K = 4;
 
-interface VectorChunkRow {
+interface RawChunkRow {
+  docId: mongoose.Types.ObjectId;
   docTitle: string;
   chunkIndex: number;
+  parentIndex?: number;
   text: string;
+  parentText?: string;
   score: number;
+}
+
+function toCandidate(row: RawChunkRow): HybridCandidateRow {
+  return {
+    docId: row.docId.toString(),
+    docTitle: row.docTitle,
+    chunkIndex: row.chunkIndex,
+    parentIndex: row.parentIndex ?? row.chunkIndex,
+    text: row.text,
+    parentText: row.parentText || row.text,
+    score: row.score,
+  };
 }
 
 export function isExplicitKnowledgeQuery(query: string): boolean {
@@ -25,58 +50,105 @@ export function isExplicitKnowledgeQuery(query: string): boolean {
 }
 
 /**
- * LangSmith-traced semantic retriever powered strictly by Gemini embeddings +
- * MongoDB Atlas Vector Search (`$vectorSearch`, no BM25/TF-IDF fallback).
+ * LangSmith-traced Hybrid RAG retriever:
+ * - Semantic: Gemini 768-dim embedding + MongoDB Atlas `$vectorSearch`
+ * - Keyword: MongoDB Atlas Search BM25 (`$search`)
+ * - Fusion: Reciprocal Rank Fusion (RRF, k=60) deduplicated by parent section
+ * - Reranking: Cross-score reranker (coverage + phrase + title boosts)
  */
 export const runKnowledgeSearch = traceable(
   async (query: string, userId: string): Promise<RetrievedChunk[]> => {
     await connectDB();
+    const userObjectId = new mongoose.Types.ObjectId(userId);
     const queryVector = await embedQuery(query);
 
-    const rows = await KnowledgeChunk.aggregate<VectorChunkRow>([
-      {
-        $vectorSearch: {
-          index: VECTOR_INDEX_NAME,
-          path: "embedding",
-          queryVector,
-          numCandidates: 60,
-          limit: VECTOR_TOP_K,
-          filter: { userId: new mongoose.Types.ObjectId(userId) },
+    const [vectorRaw, bm25Raw] = await Promise.all([
+      KnowledgeChunk.aggregate<RawChunkRow>([
+        {
+          $vectorSearch: {
+            index: VECTOR_INDEX_NAME,
+            path: "embedding",
+            queryVector,
+            numCandidates: 80,
+            limit: CANDIDATE_LIMIT,
+            filter: { userId: userObjectId },
+          },
         },
-      },
-      {
-        $project: {
-          docTitle: 1,
-          chunkIndex: 1,
-          text: 1,
-          score: { $meta: "vectorSearchScore" },
+        {
+          $project: {
+            docId: 1,
+            docTitle: 1,
+            chunkIndex: 1,
+            parentIndex: 1,
+            text: 1,
+            parentText: 1,
+            score: { $meta: "vectorSearchScore" },
+          },
         },
-      },
+      ]),
+      KnowledgeChunk.aggregate<RawChunkRow>([
+        {
+          $search: {
+            index: TEXT_INDEX_NAME,
+            compound: {
+              filter: [
+                {
+                  equals: {
+                    path: "userId",
+                    value: userObjectId,
+                  },
+                },
+              ],
+              must: [
+                {
+                  text: {
+                    query,
+                    path: ["text", "docTitle"],
+                  },
+                },
+              ],
+            },
+          },
+        },
+        { $limit: CANDIDATE_LIMIT },
+        {
+          $project: {
+            docId: 1,
+            docTitle: 1,
+            chunkIndex: 1,
+            parentIndex: 1,
+            text: 1,
+            parentText: 1,
+            score: { $meta: "searchScore" },
+          },
+        },
+      ]).catch((err) => {
+        logger.warn("Atlas BM25 text index unavailable, continuing with vector results", {
+          error: err,
+        });
+        return [] as RawChunkRow[];
+      }),
     ]);
 
-    return rows
-      .filter((row) => row.score >= MIN_VECTOR_SCORE)
-      .map((row, idx) => ({
-        sourceNumber: idx + 1,
-        docTitle: row.docTitle,
-        chunkIndex: row.chunkIndex,
-        text: row.text,
-        score: row.score,
-      }));
+    const vectorRows = vectorRaw
+      .filter((r) => r.score >= MIN_VECTOR_SCORE)
+      .map(toCandidate);
+    const bm25Rows = bm25Raw.map(toCandidate);
+
+    return fuseAndRerank(query, vectorRows, bm25Rows, HYBRID_TOP_K);
   },
   { name: "tool:search_knowledge", run_type: "retriever" }
 );
 
 /**
- * Knowledge Search Tool — retrieves citation-backed semantic passages from
- * MongoDB Atlas Vector Search (`knowledgechunks`) ONLY when explicitly requested.
- * Skipped in Temporary Chat mode and for general/casual prompts.
+ * Knowledge Search Tool — Parent-Child Hybrid RAG (`$vectorSearch` + BM25 `$search` + RRF + reranking)
+ * over `knowledgechunks`, triggered ONLY when explicitly requested.
  */
 export const knowledgeSearchTool: AgentTool = {
   name: "search_knowledge",
   label: "Searching Knowledge",
   description:
-    "Semantic vector search over user notes and PDFs via MongoDB Atlas Vector Search.",
+    "Hybrid vector + BM25 search with RRF and reranking over user PDFs and notes.",
   shouldRun: (ctx) => !ctx.temporary && isExplicitKnowledgeQuery(ctx.query),
   execute: async (ctx: ToolContext): Promise<ToolResult | null> => {
     const chunks = await runKnowledgeSearch(ctx.query, ctx.userId);
@@ -88,7 +160,7 @@ export const knowledgeSearchTool: AgentTool = {
     return {
       name: "search_knowledge",
       label: "Searched Knowledge",
-      detail: `Found ${chunks.length} passage${chunks.length === 1 ? "" : "s"} in ${uniqueDocs} source${uniqueDocs === 1 ? "" : "s"}`,
+      detail: `Found ${chunks.length} section${chunks.length === 1 ? "" : "s"} in ${uniqueDocs} source${uniqueDocs === 1 ? "" : "s"}`,
       contextBlock: "",
       chunks,
     };

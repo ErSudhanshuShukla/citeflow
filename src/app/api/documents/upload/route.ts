@@ -11,7 +11,7 @@ import {
 import { embedDocuments } from "@/lib/embeddings";
 import { BadRequestError, handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
-import { chunkText } from "@/lib/rag";
+import { chunkParentChild } from "@/lib/rag";
 import { assertRateLimit, getQuotaKey, isAdminEmail } from "@/lib/rateLimit";
 import { assertDocCapacity, requireUser } from "@/lib/routeAuth";
 import KnowledgeDoc from "@/models/Document";
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
         ? titleField.trim().slice(0, 120)
         : sanitizeDocTitle(file.name);
 
-    const chunks = chunkText(content);
+    const chunks = chunkParentChild(content);
     const embeddings = await embedDocuments(chunks.map((c) => c.text));
 
     const doc = await KnowledgeDoc.create({
@@ -105,7 +105,9 @@ export async function POST(req: NextRequest) {
           docId: doc._id,
           docTitle: title,
           chunkIndex: chunk.index,
+          parentIndex: chunk.parentIndex,
           text: chunk.text,
+          parentText: chunk.parentText,
           embedding: embeddings[i],
         }))
       );

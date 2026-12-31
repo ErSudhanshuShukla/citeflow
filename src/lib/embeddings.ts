@@ -7,6 +7,7 @@ import { getServerEnv } from "@/lib/env";
 
 export const EMBEDDING_DIMENSIONS = 768;
 export const VECTOR_INDEX_NAME = "knowledge_vector_index";
+export const TEXT_INDEX_NAME = "knowledge_text_index";
 const GEMINI_BATCH_LIMIT = 50;
 
 export type EmbeddingTaskType = "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";

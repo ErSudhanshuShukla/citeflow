@@ -26,9 +26,17 @@ const knowledgeChunkSchema = new Schema(
       type: Number,
       required: true,
     },
+    parentIndex: {
+      type: Number,
+      default: 0,
+    },
     text: {
       type: String,
       required: true,
+    },
+    parentText: {
+      type: String,
+      default: "",
     },
     embedding: {
       type: [Number],
@@ -41,6 +49,13 @@ const knowledgeChunkSchema = new Schema(
 knowledgeChunkSchema.index({ userId: 1, docId: 1 });
 
 export type IKnowledgeChunk = InferSchemaType<typeof knowledgeChunkSchema>;
+
+if (
+  mongoose.models.KnowledgeChunk &&
+  !mongoose.models.KnowledgeChunk.schema.path("parentText")
+) {
+  mongoose.deleteModel("KnowledgeChunk");
+}
 
 const KnowledgeChunk: Model<IKnowledgeChunk> =
   mongoose.models.KnowledgeChunk ||

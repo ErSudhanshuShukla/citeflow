@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   applySlidingWindow,
   buildRagSystemContext,
+  chunkParentChild,
   chunkText,
+  fuseAndRerank,
   retrieveTopChunks,
 } from "@/lib/rag";
 
@@ -64,5 +66,82 @@ describe("rag helpers", () => {
 
     const ctx = buildRagSystemContext(hits);
     expect(ctx).toContain("[1] (Database Troubleshooting)");
+  });
+
+  it("splits markdown into structure-aware parent-child chunks", () => {
+    const md = [
+      "# Architecture",
+      "CiteFlow uses MongoDB Atlas Vector Search with 768-dim Gemini embeddings for semantic recall. It also uses BM25 text search fused with Reciprocal Rank Fusion.",
+      "",
+      "## Deployment",
+      "Deploy CiteFlow on Vercel with environment variables configured securely in project settings.",
+    ].join("\n");
+
+    const chunks = chunkParentChild(md, 400, 90, 15);
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+
+    const archChunks = chunks.filter((c) => c.parentIndex === 0);
+    expect(archChunks.length).toBeGreaterThanOrEqual(2);
+    // Every child chunk points to the larger parent section for rich context
+    expect(archChunks[0].parentText).toContain("# Architecture");
+    expect(archChunks[0].parentText.length).toBeGreaterThan(
+      archChunks[0].text.length
+    );
+
+    const deployChunk = chunks.find((c) =>
+      c.parentText.includes("## Deployment")
+    );
+    expect(deployChunk).toBeDefined();
+  });
+
+  it("fuses vector + BM25 rows via RRF, deduplicates parents, and reranks", () => {
+    const vectorRows = [
+      {
+        docId: "d1",
+        docTitle: "RAG Guide",
+        chunkIndex: 0,
+        parentIndex: 0,
+        text: "child A",
+        parentText: "Parent section about Reciprocal Rank Fusion and hybrid search.",
+        score: 0.91,
+      },
+      {
+        docId: "d1",
+        docTitle: "RAG Guide",
+        chunkIndex: 1,
+        parentIndex: 0,
+        text: "child B same parent",
+        parentText: "Parent section about Reciprocal Rank Fusion and hybrid search.",
+        score: 0.85,
+      },
+      {
+        docId: "d2",
+        docTitle: "Notes",
+        chunkIndex: 0,
+        parentIndex: 1,
+        text: "other child",
+        parentText: "Unrelated weather notes.",
+        score: 0.78,
+      },
+    ];
+
+    const bm25Rows = [
+      {
+        docId: "d1",
+        docTitle: "RAG Guide",
+        chunkIndex: 0,
+        parentIndex: 0,
+        text: "child A",
+        parentText: "Parent section about Reciprocal Rank Fusion and hybrid search.",
+        score: 4.2,
+      },
+    ];
+
+    const results = fuseAndRerank("Reciprocal Rank Fusion", vectorRows, bm25Rows, 4);
+    // Duplicate parentIndex=0 rows must collapse into one section
+    expect(results).toHaveLength(2);
+    expect(results[0].docTitle).toBe("RAG Guide");
+    expect(results[0].sourceNumber).toBe(1);
+    expect(results[0].text).toContain("Parent section about Reciprocal Rank Fusion");
   });
 });

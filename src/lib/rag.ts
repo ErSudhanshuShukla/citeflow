@@ -285,6 +285,138 @@ export function retrieveTopChunks(
     .map((item, i) => ({ ...item, sourceNumber: i + 1 }));
 }
 
+export interface ParentChildChunk {
+  index: number;
+  text: string;
+  parentIndex: number;
+  parentText: string;
+}
+
+/**
+ * Structure-aware Parent-Child chunker:
+ * - Splits by Markdown headings / paragraphs into larger parent sections (~1,200 chars)
+ * - Splits each parent into tighter child chunks (~350 chars) for sharp vector + BM25 matching
+ * - Retrieval returns the full parent section so the LLM & citations never lose context.
+ */
+export function chunkParentChild(
+  rawText: string,
+  parentSize = 1200,
+  childSize = 350,
+  childOverlap = 60
+): ParentChildChunk[] {
+  const clean = rawText.replace(/\r\n/g, "\n").trim();
+  if (!clean) return [];
+
+  // Split at heading boundaries when present, then fall back to paragraphs/lines/sentences
+  const sections = clean
+    .split(/\n(?=#{1,6}\s)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const parents = sections.flatMap((section) =>
+    splitBySeparators(section, ["\n\n", "\n", ". "], parentSize)
+  );
+
+  const results: ParentChildChunk[] = [];
+  let globalIndex = 0;
+
+  for (let pIdx = 0; pIdx < parents.length; pIdx++) {
+    const parentText = parents[pIdx];
+    const children = chunkText(parentText, childSize, childOverlap);
+    if (children.length === 0) continue;
+
+    for (const child of children) {
+      results.push({
+        index: globalIndex++,
+        text: child.text,
+        parentIndex: pIdx,
+        parentText,
+      });
+    }
+  }
+
+  return results;
+}
+
+export interface HybridCandidateRow {
+  docId: string;
+  docTitle: string;
+  chunkIndex: number;
+  parentIndex: number;
+  text: string;
+  parentText: string;
+  score: number;
+}
+
+/**
+ * Fuses Atlas `$vectorSearch` and BM25 `$search` candidates using
+ * Reciprocal Rank Fusion (RRF, k=60), deduplicates by parent section,
+ * and applies cross-score reranking (coverage + exact phrase + title hits).
+ */
+export function fuseAndRerank(
+  query: string,
+  vectorRows: HybridCandidateRow[],
+  bm25Rows: HybridCandidateRow[],
+  topK = 4
+): RetrievedChunk[] {
+  const RRF_K = 60;
+  const merged = new Map<
+    string,
+    { row: HybridCandidateRow; rrfScore: number }
+  >();
+
+  const addRanked = (rows: HybridCandidateRow[]) => {
+    rows.forEach((row, idx) => {
+      const parentKey = `${row.docId}:${row.parentIndex}`;
+      const add = 1 / (RRF_K + idx + 1);
+      const existing = merged.get(parentKey);
+      if (existing) {
+        existing.rrfScore += add;
+      } else {
+        merged.set(parentKey, { row, rrfScore: add });
+      }
+    });
+  };
+
+  addRanked(vectorRows);
+  addRanked(bm25Rows);
+  if (merged.size === 0) return [];
+
+  const uniqueQueryTokens = Array.from(new Set(tokenize(query)));
+  const normalizedQuery = query.toLowerCase().trim();
+
+  return Array.from(merged.values())
+    .map(({ row, rrfScore }) => {
+      const displayText = row.parentText || row.text;
+      const lowerText = displayText.toLowerCase();
+      const lowerTitle = row.docTitle.toLowerCase();
+
+      let matched = 0;
+      let titleHits = 0;
+      for (const token of uniqueQueryTokens) {
+        if (lowerText.includes(token)) matched += 1;
+        if (lowerTitle.includes(token)) titleHits += 1;
+      }
+
+      const coverage =
+        uniqueQueryTokens.length > 0 ? matched / uniqueQueryTokens.length : 0;
+      const phraseBoost =
+        normalizedQuery.length > 3 && lowerText.includes(normalizedQuery)
+          ? 0.03
+          : 0;
+      const titleBoost = titleHits > 0 ? 0.015 : 0;
+
+      return {
+        docTitle: row.docTitle,
+        chunkIndex: row.chunkIndex,
+        text: displayText,
+        score: rrfScore * (1 + coverage) + phraseBoost + titleBoost,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK)
+    .map((item, i) => ({ ...item, sourceNumber: i + 1 }));
+}
+
 export function buildRagSystemContext(chunks: RetrievedChunk[]): string {
   if (chunks.length === 0) return "";
 

@@ -14,7 +14,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-52%2F52_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-54%2F54_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
 
 </div>
@@ -23,7 +23,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 
 ## Why CiteFlow?
 
-- **Cited Vector Q&A:** Upload PDFs/notes (`unpdf`), embed with **Gemini (`gemini-embedding-001`, 768 dims)**, and retrieve inline `[1]`, `[2]` citations via **MongoDB Atlas Vector Search (`$vectorSearch`)**.
+- **Parent-Child Hybrid RAG:** Upload PDFs/notes (`unpdf`), split into **structure-aware parent sections + tight child chunks**, embed with **Gemini (`gemini-embedding-001`, 768 dims)**, fuse **Atlas `$vectorSearch` + BM25 `$search`** via **RRF (`k=60`)**, and rerank for crisp inline `[1]`, `[2]` citations.
 - **14 Built-In Zero-Key Tools:** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, and more.
 - **Safe & Observable Agent:** LangGraph pipeline with `<1ms` prompt-injection guardrails, PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
 - **Dual Memory & Full Control:** Always-on user preferences + cross-chat retrieval, Temporary Chat mode, read-only `/share/[shareId]` links, Stop rollback, Edit truncation, and 1-click data/account wipe.
@@ -115,11 +115,11 @@ flowchart TD
 | **Database** | MongoDB + Mongoose `9.14.2` | Indexed aggregation pipelines for chats & docs (no raw bodies over the wire) |
 | **Agent** | `@langchain/langgraph` + `langsmith` | Clear graph orchestration with optional step-level tracing |
 | **Guardrails** | Deterministic TS rules (`guardrails.ts`) | `<1ms` English/Hinglish/obfuscated injection blocking & secret masking |
-| **Vector DB / RAG** | MongoDB Atlas Vector Search + Gemini `gemini-embedding-001` (768 dims) | Real semantic `$vectorSearch` inside `knowledgechunks` with per-user `userId` pre-filter (no fallback) |
+| **Vector DB / RAG** | Parent-Child + Atlas `$vectorSearch` + BM25 `$search` + RRF (`k=60`) + Gemini `768`-dim embeddings | Tight child matching with full parent context & reranking inside `knowledgechunks` (opt-in on doc queries) |
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
 | **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
-| **Tests & Evals** | `vitest@5` (14 suites / 52 tests) | Fast unit + eval suite running on every CI push |
+| **Tests & Evals** | `vitest@5` (14 suites / 54 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
@@ -223,7 +223,7 @@ npm run dev       # http://localhost:3000
 ```
 
 ```bash
-npm test          # 14 suites / 52 tests (incl. evals)
+npm test          # 14 suites / 54 tests (incl. evals)
 npm run eval      # RAG, router & guardrail metrics
 npm run lint      # ESLint
 npx next typegen  # Next.js route types
