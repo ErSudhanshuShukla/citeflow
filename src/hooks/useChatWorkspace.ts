@@ -133,45 +133,51 @@ export function useChatWorkspace(userId?: string) {
     setTemporaryMode((prev) => !prev);
   }, [abortStream]);
 
-  async function selectChat(chatId: string): Promise<boolean> {
-    if (chatId === activeChatId && !loading) return true;
-    abortStream("navigate");
-    selectAbortRef.current?.abort();
-    const controller = new AbortController();
-    selectAbortRef.current = controller;
-    const reqId = ++selectReqIdRef.current;
+  const selectChat = useCallback(
+    async (chatId: string): Promise<boolean> => {
+      if (chatId === activeChatId && !loading) return true;
+      abortStream("navigate");
+      selectAbortRef.current?.abort();
+      const controller = new AbortController();
+      selectAbortRef.current = controller;
+      const reqId = ++selectReqIdRef.current;
 
-    setError(null);
-    setTemporaryMode(false);
-    setLoadingChat(true);
+      setError(null);
+      setTemporaryMode(false);
+      setLoadingChat(true);
 
-    try {
-      const data = await apiJson<{ chat: ChatDetail }>(
-        `/api/chats/${chatId}`,
-        { signal: controller.signal },
-        "Failed to load chat."
-      );
-      if (reqId !== selectReqIdRef.current) return false;
-      setActiveChatId(data.chat.id);
-      setMessages(data.chat.messages);
-      if (data.chat.model) setModel(data.chat.model);
-      return true;
-    } catch (err) {
-      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+      try {
+        const data = await apiJson<{ chat: ChatDetail }>(
+          `/api/chats/${chatId}`,
+          { signal: controller.signal },
+          "Failed to load chat."
+        );
+        if (reqId !== selectReqIdRef.current) return false;
+        setActiveChatId(data.chat.id);
+        setMessages(data.chat.messages);
+        if (data.chat.model) setModel(data.chat.model);
+        return true;
+      } catch (err) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          return false;
+        }
+        if (reqId !== selectReqIdRef.current) return false;
+        setError(err instanceof Error ? err.message : "Failed to load chat.");
         return false;
+      } finally {
+        if (reqId === selectReqIdRef.current) {
+          selectAbortRef.current = null;
+          setLoadingChat(false);
+        }
       }
-      if (reqId !== selectReqIdRef.current) return false;
-      setError(err instanceof Error ? err.message : "Failed to load chat.");
-      return false;
-    } finally {
-      if (reqId === selectReqIdRef.current) {
-        selectAbortRef.current = null;
-        setLoadingChat(false);
-      }
-    }
-  }
+    },
+    [activeChatId, loading, abortStream]
+  );
 
-  async function renameChat(chatId: string, title: string) {
+  const renameChat = useCallback(async (chatId: string, title: string) => {
     try {
       const data = await apiJson<{ chat: ChatSummary }>(
         `/api/chats/${chatId}`,
@@ -182,33 +188,36 @@ export function useChatWorkspace(userId?: string) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to rename chat.");
     }
-  }
+  }, []);
 
-  async function togglePinChat(chatId: string, isPinned: boolean) {
-    try {
-      const data = await apiJson<{ chat: ChatSummary }>(
-        `/api/chats/${chatId}`,
-        { method: "PATCH", body: JSON.stringify({ isPinned }) },
-        "Failed to update pin state."
-      );
-      setChats((prev) => {
-        const updated = prev.map((c) => (c.id === chatId ? data.chat : c));
-        // Keep pinned chats at the top, each group sorted newest first
-        return [...updated].sort((a, b) => {
-          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-          return (
-            new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-          );
+  const togglePinChat = useCallback(
+    async (chatId: string, isPinned: boolean) => {
+      try {
+        const data = await apiJson<{ chat: ChatSummary }>(
+          `/api/chats/${chatId}`,
+          { method: "PATCH", body: JSON.stringify({ isPinned }) },
+          "Failed to update pin state."
+        );
+        setChats((prev) => {
+          const updated = prev.map((c) => (c.id === chatId ? data.chat : c));
+          // Keep pinned chats at the top, each group sorted newest first
+          return [...updated].sort((a, b) => {
+            if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+            return (
+              new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+            );
+          });
         });
-      });
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to update pin state."
-      );
-    }
-  }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Failed to update pin state."
+        );
+      }
+    },
+    []
+  );
 
-  async function shareChat(chatId: string): Promise<string> {
+  const shareChat = useCallback(async (chatId: string): Promise<string> => {
     const data = await apiJson<{ shareId?: string; shareUrl?: string }>(
       `/api/chats/${chatId}/share`,
       { method: "POST" },
@@ -225,7 +234,7 @@ export function useChatWorkspace(userId?: string) {
     );
 
     return `${window.location.origin}${data.shareUrl}`;
-  }
+  }, []);
 
   async function revokeShare(chatId: string) {
     await apiJson(
@@ -358,6 +367,7 @@ export function useChatWorkspace(userId?: string) {
       let buffer = "";
       let reply = "";
       let steps: AgentStep[] = [];
+      let stepsSnapshot: AgentStep[] | undefined;
       let sources: SourceCitation[] | undefined;
       let assistantMounted = false;
 
@@ -365,7 +375,7 @@ export function useChatWorkspace(userId?: string) {
         const nextMsg: ChatMessage = {
           role: "assistant",
           content: reply,
-          steps: steps.length > 0 ? [...steps] : undefined,
+          steps: stepsSnapshot,
           sources,
         };
         if (!assistantMounted) {
@@ -383,6 +393,8 @@ export function useChatWorkspace(userId?: string) {
         } else {
           steps = [...steps, incoming];
         }
+        // Only allocate a new array when steps actually change so memo(AgentSteps) holds during token streaming
+        stepsSnapshot = steps.length > 0 ? steps : undefined;
       };
 
       const processLine = (rawLine: string) => {

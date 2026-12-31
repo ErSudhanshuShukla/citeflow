@@ -89,17 +89,22 @@ export default function HomePage() {
     };
   }, []);
 
-  async function handleShareChat(targetId: string) {
-    try {
-      const url = await chat.shareChat(targetId);
-      await navigator.clipboard.writeText(url).catch(() => {});
-      showToast("Link created successfully & copied to clipboard");
-    } catch (err) {
-      chat.setError(
-        err instanceof Error ? err.message : "Failed to create share link."
-      );
-    }
-  }
+  const { shareChat: apiShareChat, setError: setChatError, resetChat, selectChat } = chat;
+
+  const handleShareChat = useCallback(
+    async (targetId: string) => {
+      try {
+        const url = await apiShareChat(targetId);
+        await navigator.clipboard.writeText(url).catch(() => {});
+        showToast("Link created successfully & copied to clipboard");
+      } catch (err) {
+        setChatError(
+          err instanceof Error ? err.message : "Failed to create share link."
+        );
+      }
+    },
+    [apiShareChat, setChatError, showToast]
+  );
 
   const refreshGreeting = useCallback(() => {
     setGreetingBucket(getTimeBucket());
@@ -168,17 +173,65 @@ export default function HomePage() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [session?.user]);
 
-  function handleNewChat() {
-    chat.resetChat();
+  const handleNewChat = useCallback(() => {
+    resetChat();
     setMobileSidebarOpen(false);
     refreshGreeting();
     textareaRef.current?.focus();
-  }
+  }, [resetChat, refreshGreeting]);
 
-  async function handleSelectChat(chatId: string) {
-    const ok = await chat.selectChat(chatId);
-    if (ok) setMobileSidebarOpen(false);
-  }
+  const handleSelectChat = useCallback(
+    async (chatId: string) => {
+      const ok = await selectChat(chatId);
+      if (ok) setMobileSidebarOpen(false);
+    },
+    [selectChat]
+  );
+
+  const handleCloseMobile = useCallback(() => setMobileSidebarOpen(false), []);
+  const handleOpenSearch = useCallback(() => {
+    setSearchOpen(true);
+    setMobileSidebarOpen(false);
+  }, []);
+  const handleOpenSharedLinks = useCallback(() => {
+    setSharedLinksOpen(true);
+    setMobileSidebarOpen(false);
+  }, []);
+  const handleOpenDocuments = useCallback(() => {
+    setDocsOpen(true);
+    setMobileSidebarOpen(false);
+  }, []);
+  const handleOpenMemory = useCallback(() => {
+    setMemoryOpen(true);
+    setMobileSidebarOpen(false);
+  }, []);
+  const handleOpenClearAll = useCallback(() => setClearAllOpen(true), []);
+  const handleOpenDeleteAccount = useCallback(
+    () => setDeleteAccountOpen(true),
+    []
+  );
+  const handleOpenLogout = useCallback(() => setLogoutOpen(true), []);
+  const handleSidebarShareChat = useCallback(
+    (target: ChatSummary) => {
+      setMobileSidebarOpen(false);
+      handleShareChat(target.id);
+    },
+    [handleShareChat]
+  );
+  const isSignedIn = Boolean(session?.user);
+  const handleToggleDesktop = useCallback(() => {
+    setDesktopSidebarOpen((prev) => {
+      const next = !(prev ?? true);
+      if (isSignedIn) {
+        fetch("/api/user/preferences", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ desktopSidebarOpen: next }),
+        }).catch(() => {});
+      }
+      return next;
+    });
+  }, [isSignedIn]);
 
   async function handleConfirmDelete() {
     if (!pendingDeleteChat || deletingChat) return;
@@ -246,7 +299,6 @@ export default function HomePage() {
   }
 
   const isAuthPending = status === "loading" || session === undefined;
-  const isSignedIn = Boolean(session?.user);
   const isWorkspacePending = isAuthPending || (isSignedIn && !prefsLoaded);
   const isEmpty = chat.messages.length === 0 && !chat.loading && !chat.error;
   const canShare =
@@ -268,7 +320,7 @@ export default function HomePage() {
       onSubmit={handleSubmit}
       onKeyDown={handleKeyDown}
       onStop={chat.stopStream}
-      onOpenDocuments={isSignedIn ? () => setDocsOpen(true) : undefined}
+      onOpenDocuments={isSignedIn ? handleOpenDocuments : undefined}
       dailyUsage={isSignedIn ? chat.dailyUsage : null}
     />
   );
@@ -287,48 +339,21 @@ export default function HomePage() {
           chats={chat.chats}
           chatsLoading={isWorkspacePending || chat.chatsLoading}
           activeChatId={chat.activeChatId}
-          onCloseMobile={() => setMobileSidebarOpen(false)}
-          onToggleDesktop={() => {
-            setDesktopSidebarOpen((prev) => {
-              const next = !(prev ?? true);
-              if (isSignedIn) {
-                fetch("/api/user/preferences", {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ desktopSidebarOpen: next }),
-                }).catch(() => {});
-              }
-              return next;
-            });
-          }}
+          onCloseMobile={handleCloseMobile}
+          onToggleDesktop={handleToggleDesktop}
           onNewChat={handleNewChat}
-          onOpenSearch={() => {
-            setSearchOpen(true);
-            setMobileSidebarOpen(false);
-          }}
+          onOpenSearch={handleOpenSearch}
           onSelectChat={handleSelectChat}
           onRenameChat={chat.renameChat}
           onTogglePinChat={chat.togglePinChat}
-          onShareChat={(target) => {
-            setMobileSidebarOpen(false);
-            handleShareChat(target.id);
-          }}
+          onShareChat={handleSidebarShareChat}
           onRequestDeleteChat={setPendingDeleteChat}
-          onOpenSharedLinks={() => {
-            setSharedLinksOpen(true);
-            setMobileSidebarOpen(false);
-          }}
-          onOpenDocuments={() => {
-            setDocsOpen(true);
-            setMobileSidebarOpen(false);
-          }}
-          onOpenMemory={() => {
-            setMemoryOpen(true);
-            setMobileSidebarOpen(false);
-          }}
-          onRequestClearAll={() => setClearAllOpen(true)}
-          onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
-          onRequestLogout={() => setLogoutOpen(true)}
+          onOpenSharedLinks={handleOpenSharedLinks}
+          onOpenDocuments={handleOpenDocuments}
+          onOpenMemory={handleOpenMemory}
+          onRequestClearAll={handleOpenClearAll}
+          onRequestDeleteAccount={handleOpenDeleteAccount}
+          onRequestLogout={handleOpenLogout}
         />
       )}
 

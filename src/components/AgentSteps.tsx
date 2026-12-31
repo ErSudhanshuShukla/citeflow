@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { CheckIcon, ChevronDownIcon } from "@/components/icons";
 import type { AgentStep } from "@/types/chat";
 
@@ -15,7 +15,7 @@ function formatDuration(ms?: number): string | null {
 }
 
 // Compact ChatGPT-style collapsible process trace shown above assistant messages
-export function AgentSteps({ steps }: AgentStepsProps) {
+export const AgentSteps = memo(function AgentSteps({ steps }: AgentStepsProps) {
   const [expanded, setExpanded] = useState(false);
 
   // Hide skipped no-op steps in the summary unless the user expands
@@ -92,4 +92,4 @@ export function AgentSteps({ steps }: AgentStepsProps) {
       )}
     </div>
   );
-}
+});
