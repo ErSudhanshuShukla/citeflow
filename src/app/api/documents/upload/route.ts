@@ -45,6 +45,19 @@ export async function POST(req: NextRequest) {
       throw new BadRequestError("Only .pdf, .txt, and .md files are supported.");
     }
 
+    // Check doc quota before parsing PDF bytes to avoid wasted CPU/memory
+    await connectDB();
+    if (!isAdminEmail(session.user.email)) {
+      const existingCount = await KnowledgeDoc.countDocuments({
+        userId: session.user.id,
+      });
+      if (existingCount >= MAX_DOCUMENTS_PER_USER) {
+        throw new BadRequestError(
+          `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to upload another.`
+        );
+      }
+    }
+
     let rawText = "";
     let pageCount: number | undefined;
 
@@ -85,18 +98,6 @@ export async function POST(req: NextRequest) {
         : sanitizeDocTitle(file.name);
 
     const chunks = chunkText(content);
-
-    await connectDB();
-    if (!isAdminEmail(session.user.email)) {
-      const existingCount = await KnowledgeDoc.countDocuments({
-        userId: session.user.id,
-      });
-      if (existingCount >= MAX_DOCUMENTS_PER_USER) {
-        throw new BadRequestError(
-          `Maximum ${MAX_DOCUMENTS_PER_USER} documents allowed. Delete one to upload another.`
-        );
-      }
-    }
 
     const doc = await KnowledgeDoc.create({
       userId: session.user.id,

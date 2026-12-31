@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { SidebarChatsSkeleton } from "@/components/Skeletons";
 import {
   CheckIcon,
@@ -11,6 +11,7 @@ import {
   ShareIcon,
   TrashIcon,
 } from "@/components/icons";
+import { useClickOutside } from "@/hooks/useDialogBehavior";
 import type { ChatSummary } from "@/types/chat";
 
 interface SidebarChatListProps {
@@ -55,17 +56,9 @@ export function SidebarChatList({
   const [menuChatId, setMenuChatId] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<ChatSortOrder>("newest");
   const menuRef = useRef<HTMLDivElement>(null);
+  const closeMenu = useCallback(() => setMenuChatId(null), []);
 
-  useEffect(() => {
-    if (!menuChatId) return;
-    function handleOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuChatId(null);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [menuChatId]);
+  useClickOutside(menuChatId !== null, [menuRef], closeMenu);
 
   function cancelEdit() {
     setEditingId(null);

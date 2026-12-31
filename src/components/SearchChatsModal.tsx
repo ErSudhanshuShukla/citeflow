@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ChatBubbleIcon,
   CloseIcon,
   ComposeIcon,
   SearchIcon,
 } from "@/components/icons";
+import { useEscapeKey } from "@/hooks/useDialogBehavior";
 import type { ChatSummary } from "@/types/chat";
 
 interface SearchChatsModalProps {
@@ -25,17 +26,7 @@ export function SearchChatsModal({
   onNewChat,
 }: SearchChatsModalProps) {
   const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 

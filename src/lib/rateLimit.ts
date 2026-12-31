@@ -198,6 +198,7 @@ export async function consumeDailyQuota(userId: string): Promise<DailyUsage> {
         error: err,
       });
       used = (localDailyCounts.get(key) ?? 0) + 1;
+      pruneMapIfFull(localDailyCounts);
       localDailyCounts.set(key, used);
     }
   } else {

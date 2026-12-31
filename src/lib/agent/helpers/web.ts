@@ -170,6 +170,23 @@ export interface RssHeadline {
   pubDate: string;
 }
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;|&#39;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (full, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
+    })
+    .replace(/&#(\d+);/g, (full, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : full;
+    });
+}
+
 export function parseRssHeadlines(xml: string, limit = 5): RssHeadline[] {
   const items: RssHeadline[] = [];
   const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
@@ -178,16 +195,11 @@ export function parseRssHeadlines(xml: string, limit = 5): RssHeadline[] {
   while ((match = itemRegex.exec(xml)) !== null && items.length < limit) {
     const block = match[1];
     const titleRaw = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i)?.[1] ?? "";
-    const link = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1]?.trim() ?? "";
+    const rawLink = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1]?.trim() ?? "";
+    const link = /^https?:\/\//i.test(rawLink) ? rawLink : "";
     const pubDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() ?? "";
 
-    const title = titleRaw
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .trim();
+    const title = decodeHtmlEntities(titleRaw).trim();
 
     if (title) items.push({ title, link, pubDate });
   }

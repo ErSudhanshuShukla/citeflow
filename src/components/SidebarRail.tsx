@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { signIn } from "next-auth/react";
 import { AuthButton, GoogleIcon } from "@/components/AuthButton";
 import { CiteFlowLogo } from "@/components/CiteFlowLogo";
@@ -13,6 +13,7 @@ import {
   SidebarIcon,
   SparkIcon,
 } from "@/components/icons";
+import { useClickOutside } from "@/hooks/useDialogBehavior";
 import type { ChatSummary } from "@/types/chat";
 
 interface SidebarRailProps {
@@ -52,20 +53,9 @@ export function SidebarRail({
 }: SidebarRailProps) {
   const [recentsOpen, setRecentsOpen] = useState(false);
   const recentsRef = useRef<HTMLDivElement>(null);
+  const closeRecents = useCallback(() => setRecentsOpen(false), []);
 
-  useEffect(() => {
-    if (!recentsOpen) return;
-    function handleOutside(event: MouseEvent) {
-      if (
-        recentsRef.current &&
-        !recentsRef.current.contains(event.target as Node)
-      ) {
-        setRecentsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [recentsOpen]);
+  useClickOutside(recentsOpen, [recentsRef], closeRecents);
 
   return (
     <nav

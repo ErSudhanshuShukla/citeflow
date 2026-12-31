@@ -12,8 +12,9 @@ Please include a clear description of the issue, steps to reproduce, and potenti
 ## Security Controls Built Into CiteFlow
 
 - **Authentication & Authorization:** Google OAuth via Auth.js v5 (JWT strategy) with strict `userId` scoping on every database read/write to prevent IDOR.
-- **Input & Output Guardrails:** Prompt-injection and secret-extraction blocking, PII/API-key redaction before LLM calls, and output secret masking.
-- **SSRF Protection:** `web_fetch` blocks localhost, private/reserved IPv4 & IPv6 ranges (including IPv4-mapped IPv6 and CGNAT), embedded credentials, and re-validates redirects manually.
-- **Upload Validation:** Strict `.pdf`, `.txt`, and `.md` extension allowlist, `%PDF` magic-byte verification, 4 MB file size cap, and per-user document limits.
-- **Rate Limiting & Quotas:** Upstash Redis sliding-window burst limits and daily message quotas.
-- **HTTP Hardening:** Content Security Policy (CSP), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`.
+- **Input & Output Guardrails:** Blocks English, Hinglish, and obfuscated (dot-split / zero-width / soft-hyphen) prompt-injection, jailbreak, and secret-extraction attempts; redacts emails, US/Indian phone numbers, API keys (OpenAI, Gemini, AWS, Groq, GitHub, Slack), database URIs, and `.env` pastes before LLM calls; masks accidental secret leaks on both streamed output and persisted replies.
+- **SSRF & Feed Protection:** `web_fetch` blocks localhost, private/reserved IPv4 & IPv6 ranges (including IPv4-mapped IPv6 and CGNAT), embedded credentials, and re-validates redirects manually. RSS headline parsing allows only `http://` and `https://` links.
+- **Upload Validation:** Strict `.pdf`, `.txt`, and `.md` extension allowlist, `%PDF` magic-byte verification, 4 MB file size cap, and per-user document limits enforced *before* parsing PDF bytes.
+- **Rate Limiting & Quotas:** Upstash Redis sliding-window burst limits (`8 req/min`) and daily message quotas (`25/day` UTC), keyed by a **SHA-256 hash of the user's email** so deleting and recreating an account cannot reset limits. Daily quota is charged only after request validation.
+- **Safe Calculator:** Uses a bounded recursive-descent parser (never `eval()` or `new Function()`).
+- **HTTP Hardening:** Content Security Policy (CSP), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, and `Permissions-Policy`. Service Worker skips cross-origin and `/api/*` requests.

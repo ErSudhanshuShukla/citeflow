@@ -46,7 +46,6 @@ export async function POST(req: NextRequest) {
 
     const rawBody = await req.json().catch(() => null);
     const { title, content } = parseOrThrow(createDocumentSchema, rawBody);
-    const chunks = chunkText(content);
 
     await connectDB();
     if (!isAdminEmail(session.user.email)) {
@@ -59,6 +58,8 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+
+    const chunks = chunkText(content);
 
     const doc = await KnowledgeDoc.create({
       userId: session.user.id,

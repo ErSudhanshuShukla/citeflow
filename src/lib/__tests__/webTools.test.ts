@@ -70,10 +70,12 @@ describe("webTools helpers", () => {
     expect(extractNewsQuery("breaking news")).toBe("India");
     expect(extractNewsQuery("how are you")).toBeNull();
 
-    const xml = `<rss><channel><item><title><![CDATA[AI &amp; Next.js 16]]></title><link>https://example.com</link><pubDate>Thu, 31 Dec 2026</pubDate></item></channel></rss>`;
+    const xml = `<rss><channel><item><title><![CDATA[AI &amp; Next.js&#x27;s 16 &#8212; Ready]]></title><link>https://example.com</link><pubDate>Thu, 31 Dec 2026</pubDate></item><item><title>Unsafe &apos;link&apos;</title><link>javascript:alert(1)</link></item></channel></rss>`;
     const items = parseRssHeadlines(xml, 5);
-    expect(items).toHaveLength(1);
-    expect(items[0].title).toBe("AI & Next.js 16");
+    expect(items).toHaveLength(2);
+    expect(items[0].title).toBe("AI & Next.js's 16 — Ready");
     expect(items[0].link).toBe("https://example.com");
+    expect(items[1].title).toBe("Unsafe 'link'");
+    expect(items[1].link).toBe("");
   });
 });

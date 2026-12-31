@@ -109,15 +109,18 @@ export async function POST(req: NextRequest) {
     const quotaKey = getQuotaKey(session.user.email, userId);
     const isAdmin = isAdminEmail(session.user.email);
 
-    let usage: { remaining: number; limit: number } | null = null;
     if (!isAdmin) {
       await assertRateLimit(quotaKey);
-      usage = await consumeDailyQuota(quotaKey);
     }
 
     const env = getServerEnv();
     const rawBody = await req.json().catch(() => null);
     const body = parseOrThrow(chatRequestSchema, rawBody);
+
+    // Charge daily quota only after request validation so malformed payloads don't waste credits
+    const usage: { remaining: number; limit: number } | null = isAdmin
+      ? null
+      : await consumeDailyQuota(quotaKey);
 
     const model = body.model || env.FREEAI_MODEL;
     const latestMessage = body.messages[body.messages.length - 1];
@@ -223,7 +226,11 @@ export async function POST(req: NextRequest) {
               signal: req.signal,
               onComplete: async (fullText) => {
                 if (activeChatId) {
-                  await saveAssistantReply(activeChatId, userId, fullText);
+                  await saveAssistantReply(
+                    activeChatId,
+                    userId,
+                    sanitizeOutputText(fullText)
+                  );
                 }
               },
             });
@@ -238,6 +245,8 @@ export async function POST(req: NextRequest) {
               );
               if (text) send({ type: "token", text });
             }
+            const trailing = sanitizeOutputText(decoder.decode());
+            if (trailing) send({ type: "token", text: trailing });
           }
 
           const usedLabel =

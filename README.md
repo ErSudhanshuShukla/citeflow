@@ -31,9 +31,9 @@ flowchart LR
 
 | Layer | Technology | Why It Was Chosen |
 | --- | --- | --- |
-| **Framework & UI** | Next.js `16.5.3` (App Router, Turbopack, `cacheComponents`, `partialPrefetching`), React `19.3.1`, Tailwind CSS `4.3.3` | Fast streaming SSR/PPR for public `/share/[shareId]` pages, clean App Router API routes, zero-runtime utility styling. |
+| **Framework & UI** | Next.js `16.5.3` (App Router, Turbopack, `cacheComponents`, `partialPrefetching`), React `19.3.1`, Tailwind CSS `4.3.5` | Fast streaming SSR/PPR for public `/share/[shareId]` pages, clean App Router API routes, zero-runtime utility styling. |
 | **Auth** | Auth.js v5 (`next-auth@5.0.0-beta.32`, Google OAuth, JWT strategy) | Secure, passwordless login without managing session DB lookups on every API call. |
-| **Database** | MongoDB + Mongoose `9` (compound & partial indexes + aggregation pipelines) | Flexible document storage for chat histories, chunked RAG docs, and user memories. Sidebar list uses an aggregation pipeline returning metadata only (never message bodies). |
+| **Database** | MongoDB + Mongoose `9.14.2` (compound & partial indexes + aggregation pipelines) | Flexible document storage for chat histories, chunked RAG docs, and user memories. Sidebar list uses an aggregation pipeline returning metadata only (never message bodies). |
 | **Agent Orchestration** | `@langchain/langgraph` + `@langchain/core` | Turns chat handling into a clear, stateful graph (`input_guard → router → execute_tools → grade_knowledge → prepare_prompt`) with live step streaming to the UI. |
 | **Observability** | `langsmith` (`traceable`) | Traces every graph run, guardrail check, retriever call, and tool execution with latency/errors (opt-in via env vars; zero impact when disabled). |
 | **Guardrails** | Deterministic input/output rules (`src/lib/agent/guardrails.ts`) | `<1ms` latency and **zero extra LLM calls** — blocks prompt-injection / secret-extraction attempts, redacts PII/keys before calling the LLM, and masks accidental secret leaks on output. |
@@ -41,7 +41,7 @@ flowchart LR
 | **PDF Upload** | `unpdf` (`src/app/api/documents/upload/route.ts`) | Serverless-friendly PDF text extraction on Vercel with zero external S3 storage cost, `%PDF` magic-byte check, strict `.pdf`/`.txt`/`.md` allowlist, and 4 MB cap. |
 | **Rate Limiting & Quotas** | `@upstash/ratelimit` + `@upstash/redis` (with local in-memory fallback) | Protects the free LLM tier on serverless deployments (`8 req/min` burst, `25 messages/day` UTC quota keyed by **SHA-256 email hash** to prevent delete/recreate reset, `5` docs cap, admin email exempt). |
 | **Validation & Errors** | `zod` + custom `AppError` hierarchy + `winston` | Rejects malformed payloads before DB/LLM calls, returns safe JSON errors with `Retry-After` on `429`, and logs structured server diagnostics (file logs skipped on Vercel). |
-| **Testing** | `vitest@5` (12 suites / 42 unit tests) | Fast, zero-config TypeScript testing for RAG, guardrails (including 16 red-team attack tests), tools, SSRF checks, validators, errors, PDF upload rules, memory extraction, and SHA-256 quotas. |
+| **Testing & Evals** | `vitest@5` (13 suites / 45 tests) + `npm run eval` | Fast TypeScript unit tests & eval suite covering RAG (`Recall@1=83%`, `Recall@3=100%`, `MRR=0.92`), tool routing (`100%`), guardrails (`100%` block / `0%` FPR), SSRF checks, validators, PDF upload rules, memory extraction, and SHA-256 quotas. |
 
 ---
 
@@ -49,8 +49,8 @@ flowchart LR
 
 ### Agentic Workflow & Live Process UI
 - **LangGraph pipeline:** `input_guard → router → execute_tools → grade_knowledge (Corrective RAG retry) → prepare_prompt`.
-- **Collapsible `AgentSteps` trace:** Shows ChatGPT-style live steps while running (`Checking safety`, `Searching Knowledge`, `Calculating`, `Writing answer`) and collapses to a clean summary (`3 steps ›`) when complete.
-- **Dynamic capabilities prompt:** `DEFAULT_SYSTEM_PROMPT` reads directly from `TOOL_REGISTRY` so the model always knows its available tools.
+- **Collapsible `AgentSteps` trace:** Shows ChatGPT-style live steps while running (`Checking safety`, `Searching Knowledge`, `Calculating`, `Writing answer`) with real per-step timings, tool selection reasons, prepared context summary, and model used — collapsing cleanly when complete.
+- **On-demand capabilities prompt:** Reads from `TOOL_REGISTRY` only when the user asks about capabilities/tools, keeping everyday prompts lean so free models don't echo tool-call syntax.
 
 ### 14 Single-File Zero-Key Tools (`src/lib/agent/tools/`)
 Each tool lives in its own focused, documented file:
@@ -89,7 +89,9 @@ src/
 │       ├── user/                  # account, memory, preferences
 │       └── health/                # Liveness & DB check
 ├── components/                    # Modular UI (Sidebar, ChatComposer, AgentSteps, Modals)
-├── hooks/useChatWorkspace.ts      # Streaming, CRUD, and quota state
+├── hooks/
+│   ├── useChatWorkspace.ts        # Streaming, CRUD, and quota state
+│   └── useDialogBehavior.ts       # Shared useEscapeKey & useClickOutside hooks
 ├── models/                        # Mongoose schemas (User, Chat, Document)
 ├── types/                         # Shared TS interfaces
 └── lib/
@@ -100,7 +102,7 @@ src/
     │   └── tools/                 # index.ts, types.ts + 14 single-file tools
     ├── rag.ts / memory.ts / rateLimit.ts / documentUpload.ts
     ├── chatStream.ts / errors.ts / env.ts / logger.ts / mongodb.ts / validators.ts
-    └── __tests__/                 # 12 Vitest suites (42 passing tests)
+    └── __tests__/                 # 13 Vitest suites (45 passing tests incl. evals)
 ```
 
 ---
@@ -138,7 +140,8 @@ npm run dev
 Open `http://localhost:3000`.
 
 ```bash
-npm test                                               # 12 suites / 42 tests
+npm test                                               # 13 suites / 45 tests
+npm run eval                                           # RAG, router & guardrail eval suite
 npm run lint                                           # ESLint (0 errors/warnings)
 npx next typegen                                       # Generate Next.js route types
 npx tsc --noEmit --noUnusedLocals --noUnusedParameters # Strict TS + unused checks

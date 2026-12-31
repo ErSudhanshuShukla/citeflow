@@ -457,7 +457,6 @@ export async function runCiteFlowAgent({
       { blocked: END, safe: "router" }
     )
     .addEdge("router", "execute_tools")
-    .addEdge("router", "execute_tools")
     .addEdge("execute_tools", "grade_knowledge")
     .addEdge("grade_knowledge", "prepare_prompt")
     .addEdge("prepare_prompt", END)
