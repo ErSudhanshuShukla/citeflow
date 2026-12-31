@@ -1,4 +1,8 @@
 import { traceable } from "langsmith/traceable";
+import {
+  extractMathExpression,
+  safeCalculate,
+} from "@/lib/agent/helpers/calculator";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
 import { connectDB } from "@/lib/mongodb";
 import { retrieveTopChunks, type RetrievedChunk } from "@/lib/rag";
@@ -49,8 +53,13 @@ export const knowledgeSearchTool: AgentTool = {
     if (ctx.temporary) return false;
     const trimmed = ctx.query.trim();
     if (trimmed.length <= 2) return false;
-    // Skip RAG on pure arithmetic/numeric expressions (e.g. "2+3", "42 * 18")
-    return /[a-zA-Z]{2,}/.test(trimmed);
+    // Skip RAG on pure arithmetic or calculator queries unless user explicitly references docs/notes
+    if (!/[a-zA-Z]{2,}/.test(trimmed)) return false;
+    const expr = extractMathExpression(trimmed);
+    if (expr && safeCalculate(expr) !== null && !isExplicitKnowledgeQuery(trimmed)) {
+      return false;
+    }
+    return true;
   },
   execute: async (ctx: ToolContext): Promise<ToolResult | null> => {
     const chunks = await runKnowledgeSearch(ctx.query, ctx.userId);
