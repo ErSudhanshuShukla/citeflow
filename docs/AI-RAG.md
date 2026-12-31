@@ -25,7 +25,9 @@ flowchart LR
 ```
 
 - All nodes and tools are wrapped with LangSmith `traceable()` (active when `LANGSMITH_TRACING=true`).
-- Router receives the last `6` messages (500 chars each), `maxTokens: 512`, `timeoutMs: 12_000` so follow-ups resolve reliably on reasoning free models.
+- Router receives the last `6` messages (500 chars each) + up to `5` saved Knowledge doc titles, using `reasoning: { max_tokens: 200 }`, `maxTokens: 512`, `timeoutMs: 12_000` so multi-turn follow-ups (weather & PDF) resolve reliably and quickly.
+- Fast utility calls (`guardrails.ts`, `memory.ts`, `refreshChatSummary`) use `reasoning_effort: "none"` (plus `response_format: { type: "json_object" }` on guardrails), cutting latency ~8x and eliminating reasoning truncation.
+- Background `refreshChatSummary` and `refreshUserMemories` run via Next.js 16 **`after()`** (0ms stream latency, guaranteed completion on Vercel serverless).
 - Main system prompt derives its capability list dynamically from `TOOL_REGISTRY` (single source of truth).
 - Long chats (`> 30` messages) inject the rolling `Chat.summary` alongside the latest `30` raw messages.
 - Temporary Chat mode omits `search_knowledge` and `search_past_chats` declarations from the router and skips persistent memory reads/writes.

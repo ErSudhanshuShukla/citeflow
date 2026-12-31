@@ -77,6 +77,9 @@ export async function freeAiChatCompletion({
   maxTokens = 256,
   tools,
   toolChoice,
+  reasoningEffort,
+  reasoning,
+  responseFormat,
   timeoutMs = 10_000,
 }: {
   messages: OpenAIMessage[];
@@ -85,6 +88,13 @@ export async function freeAiChatCompletion({
   maxTokens?: number;
   tools?: OpenAIToolDefinition[];
   toolChoice?: "auto" | "none";
+  reasoningEffort?: "none" | "low" | "medium" | "high";
+  reasoning?: {
+    enabled?: boolean;
+    effort?: "low" | "medium" | "high";
+    max_tokens?: number;
+  };
+  responseFormat?: { type: "json_object" };
   timeoutMs?: number;
 }): Promise<{ ok: true; data: FreeAIChatResponse } | { ok: false; status?: number }> {
   const cfg = getFreeAIConfig();
@@ -101,6 +111,9 @@ export async function freeAiChatCompletion({
     body.tools = tools;
     body.tool_choice = toolChoice ?? "auto";
   }
+  if (reasoningEffort) body.reasoning_effort = reasoningEffort;
+  if (reasoning) body.reasoning = reasoning;
+  if (responseFormat) body.response_format = responseFormat;
 
   const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
     method: "POST",

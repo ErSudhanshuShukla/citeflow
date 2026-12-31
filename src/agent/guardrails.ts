@@ -187,8 +187,10 @@ export async function runHybridInputGuard(query: string): Promise<InputGuardResu
   try {
     const res = await freeAiChatCompletion({
       temperature: 0,
-      maxTokens: 1024,
-      timeoutMs: 10_000,
+      maxTokens: 120,
+      reasoningEffort: "none",
+      responseFormat: { type: "json_object" },
+      timeoutMs: 6_000,
       messages: [
         { role: "system", content: SAFETY_CLASSIFIER_PROMPT },
         { role: "user", content: base.sanitizedQuery },

@@ -53,9 +53,10 @@ async function refreshChatSummary(chatId: string, userId: string): Promise<void>
     : "";
 
   const result = await freeAiChatCompletion({
-    maxTokens: 1536,
+    maxTokens: 256,
     temperature: 0.2,
-    timeoutMs: 20_000,
+    reasoningEffort: "none",
+    timeoutMs: 10_000,
     messages: [
       {
         role: "system",
