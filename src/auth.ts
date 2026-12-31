@@ -67,6 +67,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         } catch (error) {
           logger.error("Error fetching user ID in JWT callback", { error });
         }
+      } else if (!token.picture && typeof token.userId === "string") {
+        // Backfill missing avatar on existing JWT cookies without forcing re-login
+        try {
+          await connectDB();
+          const dbUser = await User.findById(token.userId)
+            .select("image")
+            .lean();
+          if (dbUser?.image) {
+            token.picture = dbUser.image;
+          }
+        } catch (error) {
+          logger.error("Error backfilling avatar in JWT callback", { error });
+        }
       }
       return token;
     },

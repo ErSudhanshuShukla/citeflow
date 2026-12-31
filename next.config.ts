@@ -4,7 +4,7 @@ const CSP_HEADER = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://lh3.googleusercontent.com",
+  "img-src 'self' data: blob: https://*.googleusercontent.com https://*.ggpht.com",
   "font-src 'self' data:",
   "connect-src 'self'",
   "frame-ancestors 'none'",
