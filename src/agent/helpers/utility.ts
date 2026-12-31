@@ -145,14 +145,6 @@ export function computeTextStats(text: string): TextStats {
   };
 }
 
-export function extractTextForStats(query: string): string | null {
-  const match = query.match(
-    /(?:count (?:words?|chars?|characters?)|word count|text stats)(?:\s+(?:in|of|for))?\s*[:\-]?\s*["'`]?([\s\S]{3,})["'`]?$/i
-  );
-  if (!match) return null;
-  return match[1].replace(/["'`]+$/, "").trim() || null;
-}
-
 export interface DevUtilityResult {
   action: string;
   detail: string;
