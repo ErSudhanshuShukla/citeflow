@@ -72,8 +72,8 @@ export async function extractMemoriesWithLLM(
 
     const result = await freeAiChatCompletion({
       temperature: 0,
-      maxTokens: 160,
-      timeoutMs: 8_000,
+      maxTokens: 1536,
+      timeoutMs: 20_000,
       messages: [
         { role: "system", content: MEMORY_EXTRACTION_PROMPT },
         { role: "user", content: `${existingNote}User message:\n${trimmed}` },

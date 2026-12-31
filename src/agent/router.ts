@@ -144,8 +144,8 @@ export const routeToolsWithLLM = traceable(
     try {
       const result = await freeAiChatCompletion({
         temperature: 0,
-        maxTokens: 512,
-        timeoutMs: 12_000,
+        maxTokens: 1024,
+        timeoutMs: 15_000,
         tools,
         toolChoice: "auto",
         messages: [
