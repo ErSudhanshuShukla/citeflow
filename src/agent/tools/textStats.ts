@@ -9,7 +9,7 @@ export const textStatsTool: AgentTool = {
   name: "text_stats",
   label: "Analyzing text",
   description:
-    "Counts exact words, characters, sentences, and estimated reading time for a given text.",
+    "Counts exact words, characters, sentences, and estimated reading time for a given text. Call whenever the user asks to count words/characters or check text stats on a provided passage.",
   parameters: {
     type: "OBJECT",
     properties: {

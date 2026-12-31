@@ -7,7 +7,8 @@ import type { AgentTool, ToolResult } from "@/agent/tools/types";
 export const dateTimeTool: AgentTool = {
   name: "current_datetime",
   label: "Checking date & time",
-  description: "Provides the current live date, day, and time in IST and UTC.",
+  description:
+    "Provides the current live date, day, and time in IST and UTC. Call for 'what date is it', 'today's date', 'current time', 'aaj ki date/tarikh', or 'abhi kya time hua hai'.",
   parameters: {
     type: "OBJECT",
     properties: {},

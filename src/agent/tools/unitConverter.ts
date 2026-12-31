@@ -9,7 +9,7 @@ export const unitConverterTool: AgentTool = {
   name: "unit_converter",
   label: "Converting units",
   description:
-    "Converts length (mm/cm/m/km/in/ft/mi), weight (mg/g/kg/oz/lb), temperature (C/F/K), and data sizes (B/KB/MB/GB/TB).",
+    "Converts length (mm/cm/m/km/in/ft/mi), weight (mg/g/kg/oz/lb), temperature (C/F/K), and data sizes (B/KB/MB/GB/TB). Call for concrete conversions (e.g. '10 km to miles', '100 F to C', '5 GB in MB').",
   parameters: {
     type: "OBJECT",
     properties: {

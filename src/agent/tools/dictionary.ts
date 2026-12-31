@@ -8,7 +8,8 @@ import type { AgentTool, ToolContext, ToolResult } from "@/agent/tools/types";
 export const dictionaryTool: AgentTool = {
   name: "dictionary",
   label: "Looking up word",
-  description: "Fetches English word definitions, phonetics, and example usage.",
+  description:
+    "Fetches English word definitions, phonetics, and example sentences. Call when the user asks to define a word or asks its meaning (e.g. 'define ephemeral', 'meaning of ubiquitous', 'serendipity ka matlab').",
   parameters: {
     type: "OBJECT",
     properties: {

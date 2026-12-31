@@ -10,7 +10,7 @@ export const newsTool: AgentTool = {
   name: "news",
   label: "Fetching news",
   description:
-    "Fetches top live news headlines for any city, region, or topic.",
+    "Fetches top live news headlines for any city, region, or topic. Call for current news/headlines requests (e.g. 'latest news in India', 'AI headlines', 'aaj ki khabar', 'Delhi news').",
   parameters: {
     type: "OBJECT",
     properties: {

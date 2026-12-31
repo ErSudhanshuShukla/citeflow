@@ -9,7 +9,7 @@ export const calculatorTool: AgentTool = {
   name: "calculator",
   label: "Calculating",
   description:
-    "Evaluates exact arithmetic expressions (+, -, *, /, %, ^, parentheses) safely.",
+    "Evaluates exact arithmetic expressions (+, -, *, /, %, ^, parentheses) safely. Always call for concrete math calculations (e.g. '42 * (18 + 2)', '15% of 200', '2^10'). Do NOT call for conceptual math explanations.",
   parameters: {
     type: "OBJECT",
     properties: {

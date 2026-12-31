@@ -58,7 +58,8 @@ async function readTextWithCap(res: Response, maxBytes: number): Promise<string 
 export const webFetchTool: AgentTool = {
   name: "web_fetch",
   label: "Reading webpage",
-  description: "Safely fetches readable text from a public HTTP/HTTPS URL.",
+  description:
+    "Safely fetches and extracts readable text from a public HTTP/HTTPS URL. Always call whenever the user pastes a specific webpage URL (http:// or https://) and asks to read, inspect, or summarize it.",
   parameters: {
     type: "OBJECT",
     properties: {

@@ -49,7 +49,7 @@ export const searchPastChatsTool: AgentTool = {
   name: "search_past_chats",
   label: "Searching past chats",
   description:
-    "Recalls concise AI-generated summaries from the user's previous saved conversations. Call ONLY when the user references an earlier/previous chat.",
+    "Recalls concise AI-generated summaries from the user's previous saved conversations. Call when the user asks about an earlier/previous chat (e.g. 'what did we discuss yesterday?', 'pichli chat me kya baat hui thi?', 'my past chats').",
   parameters: {
     type: "OBJECT",
     properties: {},

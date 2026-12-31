@@ -9,7 +9,7 @@ export const githubRepoTool: AgentTool = {
   name: "github_repo",
   label: "Fetching GitHub repo",
   description:
-    "Retrieves live stars, forks, language, license, and description for a public GitHub repository.",
+    "Retrieves live stars, forks, open issues, primary language, license, and description for a public GitHub repository. Call when the user mentions an 'owner/repo' slug or github.com repo URL (e.g. 'vercel/next.js stars'). Do NOT call for CiteFlow's owner profile.",
   parameters: {
     type: "OBJECT",
     properties: {

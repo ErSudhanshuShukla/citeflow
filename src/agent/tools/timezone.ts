@@ -9,7 +9,7 @@ export const timezoneTool: AgentTool = {
   name: "timezone",
   label: "Checking time zone",
   description:
-    "Checks the exact current local time in any city or IANA time zone (e.g. 'Asia/Tokyo', 'Asia/Kolkata', 'America/New_York', 'Europe/London').",
+    "Checks the exact current local time in any city or IANA time zone (e.g. 'Asia/Tokyo', 'Asia/Kolkata', 'America/New_York', 'Europe/London'). Call when the user asks what time it is in a specific city/country (e.g. 'Tokyo me kitne baje hain').",
   parameters: {
     type: "OBJECT",
     properties: {

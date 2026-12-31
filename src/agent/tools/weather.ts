@@ -9,7 +9,7 @@ export const weatherTool: AgentTool = {
   name: "weather",
   label: "Checking weather",
   description:
-    "Fetches live temperature, humidity, wind speed, and conditions for any city or region.",
+    "Fetches live current temperature, humidity, wind speed, and conditions for any city or region. Call for English/Hinglish weather questions (e.g. 'weather in Lucknow', 'mausam kaisa hai', 'temp in Delhi') AND follow-ups specifying another city (e.g. 'now for Ludhiana').",
   parameters: {
     type: "OBJECT",
     properties: {
