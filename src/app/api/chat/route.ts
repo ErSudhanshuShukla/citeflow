@@ -18,6 +18,7 @@ import { applySlidingWindow } from "@/lib/rag";
 import {
   assertRateLimit,
   consumeDailyQuota,
+  getQuotaKey,
   isAdminEmail,
 } from "@/lib/rateLimit";
 import { chatRequestSchema, parseOrThrow } from "@/lib/validators";
@@ -105,12 +106,13 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = session.user.id;
+    const quotaKey = getQuotaKey(session.user.email, userId);
     const isAdmin = isAdminEmail(session.user.email);
 
     let usage: { remaining: number; limit: number } | null = null;
     if (!isAdmin) {
-      await assertRateLimit(userId);
-      usage = await consumeDailyQuota(userId);
+      await assertRateLimit(quotaKey);
+      usage = await consumeDailyQuota(quotaKey);
     }
 
     const env = getServerEnv();

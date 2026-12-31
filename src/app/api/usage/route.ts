@@ -4,6 +4,7 @@ import { UnauthorizedError, handleApiError } from "@/lib/errors";
 import {
   MAX_DOCUMENTS_PER_USER,
   getDailyUsage,
+  getQuotaKey,
   isAdminEmail,
 } from "@/lib/rateLimit";
 
@@ -24,7 +25,8 @@ export async function GET() {
       });
     }
 
-    const usage = await getDailyUsage(session.user.id);
+    const quotaKey = getQuotaKey(session.user.email, session.user.id);
+    const usage = await getDailyUsage(quotaKey);
     return NextResponse.json({
       unlimited: false,
       ...usage,

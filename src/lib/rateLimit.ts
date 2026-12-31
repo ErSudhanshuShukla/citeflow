@@ -4,6 +4,7 @@
  * - Daily quota: 25 messages / UTC day per user
  * - Document cap: 5 saved Knowledge docs per user
  */
+import crypto from "crypto";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { AppError } from "@/lib/errors";
@@ -85,9 +86,21 @@ function getUpstashLimiter(): Ratelimit | null {
   return upstashLimiter;
 }
 
-function getUtcDayKey(userId: string): string {
+/**
+ * Derives a stable, privacy-safe quota identifier from email (fallback: userId).
+ * Prevents resetting daily/burst limits by deleting and recreating an account.
+ */
+export function getQuotaKey(
+  email?: string | null,
+  fallbackUserId?: string
+): string {
+  const source = email?.trim().toLowerCase() || fallbackUserId || "anonymous";
+  return crypto.createHash("sha256").update(source).digest("hex").slice(0, 24);
+}
+
+function getUtcDayKey(quotaKey: string): string {
   const day = new Date().toISOString().slice(0, 10);
-  return `citeflow:daily:${day}:${userId}`;
+  return `citeflow:daily:${day}:${quotaKey}`;
 }
 
 function secondsUntilUtcMidnight(): number {

@@ -6,6 +6,7 @@ import {
   assertRateLimit,
   consumeDailyQuota,
   getDailyUsage,
+  getQuotaKey,
 } from "@/lib/rateLimit";
 
 describe("rateLimit & daily quota (local fallback)", () => {
@@ -35,5 +36,13 @@ describe("rateLimit & daily quota (local fallback)", () => {
     await expect(consumeDailyQuota(userId)).rejects.toBeInstanceOf(
       RateLimitError
     );
+  });
+
+  it("keeps the same hashed quota key across account delete/recreate for the same email", () => {
+    const first = getQuotaKey("User@Gmail.com", "mongo-id-1");
+    const recreated = getQuotaKey("user@gmail.com", "mongo-id-2");
+    expect(first).toBe(recreated);
+    expect(first).not.toContain("gmail.com");
+    expect(getQuotaKey("other@gmail.com", "mongo-id-1")).not.toBe(first);
   });
 });
