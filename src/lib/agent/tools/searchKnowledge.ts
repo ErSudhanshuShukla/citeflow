@@ -28,6 +28,9 @@ import KnowledgeChunk from "@/models/KnowledgeChunk";
 const KNOWLEDGE_QUERY_PATTERN =
   /\b(notes?|pdf|document|doc|uploaded|knowledge|file|source|resume|syllabus|according to|from my|mere notes|summarize|explain)\b/i;
 
+const SMALL_TALK_PATTERN =
+  /^(hi+|he+y+|hello+|yo|hola|namaste|sup|what'?s up|how are you|good (?:morning|afternoon|evening|night)|thanks?|thank you|thx|ty|ok+|okay|cool|nice|great|awesome|got it|sure|yes|yeah|yep|no|nope|bye+|goodbye|see ya|hmm+|k)[!.,?\s]*$/i;
+
 const MIN_VECTOR_SCORE = 0.72;
 const VECTOR_TOP_K = 4;
 
@@ -117,9 +120,14 @@ export const knowledgeSearchTool: AgentTool = {
     const trimmed = ctx.query.trim();
     if (trimmed.length <= 2) return false;
     if (!/[a-zA-Z]{2,}/.test(trimmed)) return false;
-    // Skip vector search on dedicated tool/live queries unless user explicitly references docs/notes
-    if (isDedicatedToolQuery(trimmed) && !isExplicitKnowledgeQuery(trimmed)) {
-      return false;
+
+    const explicit = isExplicitKnowledgeQuery(trimmed);
+    if (!explicit) {
+      if (SMALL_TALK_PATTERN.test(trimmed)) return false;
+      if (isDedicatedToolQuery(trimmed)) return false;
+      // Skip vague single short words like "test" or "help"
+      const wordCount = trimmed.split(/\s+/).length;
+      if (wordCount < 2 && trimmed.length < 12) return false;
     }
     return true;
   },

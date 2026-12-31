@@ -128,6 +128,14 @@ describe("CiteFlow Eval Suite (RAG · Router · Guardrails)", () => {
     );
 
     expect(accuracy).toBe(1);
+
+    // Ensure greetings and small talk never trigger Knowledge vector search
+    for (const casual of ["hello", "hi", "thanks!", "good morning", "how are you?"]) {
+      const selected = TOOL_REGISTRY.filter((t) =>
+        t.shouldRun({ query: casual, userId: "eval-user", temporary: false })
+      ).map((t) => t.name);
+      expect(selected).not.toContain("search_knowledge");
+    }
   });
 
   it("evaluates guardrail block rate and false-positive rate", () => {
