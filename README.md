@@ -1,7 +1,7 @@
 # CiteFlow
 
 A production-ready, mobile-first **Applied AI Workspace** built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith**, and **Hybrid RAG**.  
-It combines real-time streaming chat, citation-backed PDF/note Q&A, **12 modular zero-key agent tools**, **input/output guardrails**, **dual memory** (persistent preferences + cross-chat retrieval), read-only public chat sharing, and **Upstash Redis tiered quotas** with a clean, responsive UI.
+It combines real-time streaming chat, citation-backed PDF/note Q&A, **14 modular zero-key agent tools**, **input/output guardrails**, **dual memory** (persistent preferences + cross-chat retrieval), read-only public chat sharing, and **Upstash Redis tiered quotas** with a clean, responsive UI.
 
 ---
 
@@ -16,7 +16,7 @@ flowchart LR
   Graph --> Guard["input_guard\n(injection block + PII redaction)"]
   Guard -->|blocked| Refusal["Safe Refusal (0 LLM tokens)"]
   Guard -->|safe| Router["router"]
-  Router --> Tools["execute_tools\n(12 single-file tools)"]
+  Router --> Tools["execute_tools\n(14 single-file tools)"]
   Tools --> Grade["grade_knowledge\n(Corrective RAG retry)"]
   Grade --> Prompt["prepare_prompt\n(Memory + tools + citations + window)"]
   Prompt --> LLM["OpenAI-compatible LLM Stream\n(auto model fallback)"]
@@ -39,9 +39,9 @@ flowchart LR
 | **Guardrails** | Deterministic input/output rules (`src/lib/agent/guardrails.ts`) | `<1ms` latency and **zero extra LLM calls** — blocks prompt-injection / secret-extraction attempts, redacts PII/keys before calling the LLM, and masks accidental secret leaks on output. |
 | **Hybrid RAG** | Custom recursive chunker + **BM25 + TF-IDF Cosine** + **RRF (`k=60`)** + reranker (`src/lib/rag.ts`) | Pure TypeScript, zero vector-DB cost. BM25 catches exact terms/error codes, Cosine captures broader overlap, RRF fuses both, and reranking boosts phrase/title hits for `[1]`, `[2]` citations. |
 | **PDF Upload** | `unpdf` (`src/app/api/documents/upload/route.ts`) | Serverless-friendly PDF text extraction on Vercel with zero external S3 storage cost, `%PDF` magic-byte check, strict `.pdf`/`.txt`/`.md` allowlist, and 4 MB cap. |
-| **Rate Limiting & Quotas** | `@upstash/ratelimit` + `@upstash/redis` (with local in-memory fallback) | Protects the free LLM tier on serverless deployments (`8 req/min` burst, `25 messages/day` UTC quota, `5` docs cap, admin email exempt). |
+| **Rate Limiting & Quotas** | `@upstash/ratelimit` + `@upstash/redis` (with local in-memory fallback) | Protects the free LLM tier on serverless deployments (`8 req/min` burst, `25 messages/day` UTC quota keyed by **SHA-256 email hash** to prevent delete/recreate reset, `5` docs cap, admin email exempt). |
 | **Validation & Errors** | `zod` + custom `AppError` hierarchy + `winston` | Rejects malformed payloads before DB/LLM calls, returns safe JSON errors with `Retry-After` on `429`, and logs structured server diagnostics (file logs skipped on Vercel). |
-| **Testing** | `vitest` (12 suites / 39 unit tests) | Fast, zero-config TypeScript testing for RAG, guardrails, tools, SSRF checks, validators, errors, PDF upload rules, memory extraction, and rate limiting. |
+| **Testing** | `vitest@5` (12 suites / 42 unit tests) | Fast, zero-config TypeScript testing for RAG, guardrails (including 16 red-team attack tests), tools, SSRF checks, validators, errors, PDF upload rules, memory extraction, and SHA-256 quotas. |
 
 ---
 
@@ -52,10 +52,10 @@ flowchart LR
 - **Collapsible `AgentSteps` trace:** Shows ChatGPT-style live steps while running (`Checking safety`, `Searching Knowledge`, `Calculating`, `Writing answer`) and collapses to a clean summary (`3 steps ›`) when complete.
 - **Dynamic capabilities prompt:** `DEFAULT_SYSTEM_PROMPT` reads directly from `TOOL_REGISTRY` so the model always knows its available tools.
 
-### 12 Single-File Zero-Key Tools (`src/lib/agent/tools/`)
+### 14 Single-File Zero-Key Tools (`src/lib/agent/tools/`)
 Each tool lives in its own focused, documented file:
 - **Local / Compute:** `calculator` (safe recursive-descent parser, no `eval`), `unitConverter`, `textStats`, `devUtils` (UUID, Base64, JSON), `timezone`, `currentDateTime`
-- **Web & External:** `webSearch` (DuckDuckGo + Wikipedia fallback), `webFetch` (SSRF-safe with manual redirect check), `githubRepo`, `dictionary`
+- **Web & External:** `webSearch` (DuckDuckGo + Wikipedia fallback), `webFetch` (SSRF-safe with manual redirect check), `weather` (Open-Meteo live city/region forecast), `news` (Google News RSS headlines), `githubRepo`, `dictionary`
 - **Memory & RAG:** `searchKnowledge` (Hybrid BM25 + Cosine RAG), `searchPastChats` (cross-chat retrieval)
 
 ### Dual Memory System
@@ -97,10 +97,10 @@ src/
     │   ├── graph.ts               # LangGraph pipeline
     │   ├── guardrails.ts          # Input/output safety rules
     │   ├── helpers/               # Pure helpers (calculator, utility, web)
-    │   └── tools/                 # index.ts, types.ts + 12 single-file tools
+    │   └── tools/                 # index.ts, types.ts + 14 single-file tools
     ├── rag.ts / memory.ts / rateLimit.ts / documentUpload.ts
     ├── chatStream.ts / errors.ts / env.ts / logger.ts / mongodb.ts / validators.ts
-    └── __tests__/                 # 12 Vitest suites (39 passing tests)
+    └── __tests__/                 # 12 Vitest suites (42 passing tests)
 ```
 
 ---
@@ -138,8 +138,9 @@ npm run dev
 Open `http://localhost:3000`.
 
 ```bash
-npm test                                               # 12 suites / 39 tests
+npm test                                               # 12 suites / 42 tests
 npm run lint                                           # ESLint (0 errors/warnings)
+npx next typegen                                       # Generate Next.js route types
 npx tsc --noEmit --noUnusedLocals --noUnusedParameters # Strict TS + unused checks
 npm run build                                          # Production build check
 ```

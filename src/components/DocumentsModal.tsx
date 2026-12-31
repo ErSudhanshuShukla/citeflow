@@ -8,6 +8,7 @@ import {
   type SubmitEvent,
 } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useEscapeKey } from "@/hooks/useDialogBehavior";
 import {
   BookIcon,
   CloseIcon,
@@ -77,14 +78,7 @@ export function DocumentsModal({
 
   const loading = open && !loaded;
 
-  useEffect(() => {
-    if (!open || pendingDelete || clearAllOpen) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, pendingDelete, clearAllOpen, onClose]);
+  useEscapeKey(open && !pendingDelete && !clearAllOpen, onClose);
 
   if (!open) return null;
 

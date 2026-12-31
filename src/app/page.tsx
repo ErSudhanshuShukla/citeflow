@@ -274,58 +274,62 @@ export default function HomePage() {
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-black text-[#ececec] md:bg-[#212121]">
-      <Sidebar
-        isSignedIn={isSignedIn}
-        authLoading={isWorkspacePending}
-        mobileOpen={mobileSidebarOpen}
-        desktopOpen={desktopSidebarOpen ?? true}
-        ready={!isWorkspacePending && (!isSignedIn || desktopSidebarOpen !== null)}
-        chats={chat.chats}
-        chatsLoading={isWorkspacePending || chat.chatsLoading}
-        activeChatId={chat.activeChatId}
-        onCloseMobile={() => setMobileSidebarOpen(false)}
-        onToggleDesktop={() => {
-          setDesktopSidebarOpen((prev) => {
-            const next = !(prev ?? true);
-            if (isSignedIn) {
-              fetch("/api/user/preferences", {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ desktopSidebarOpen: next }),
-              }).catch(() => {});
-            }
-            return next;
-          });
-        }}
-        onNewChat={handleNewChat}
-        onOpenSearch={() => {
-          setSearchOpen(true);
-          setMobileSidebarOpen(false);
-        }}
-        onSelectChat={handleSelectChat}
-        onRenameChat={chat.renameChat}
-        onTogglePinChat={chat.togglePinChat}
-        onShareChat={(target) => {
-          setMobileSidebarOpen(false);
-          handleShareChat(target.id);
-        }}
-        onRequestDeleteChat={setPendingDeleteChat}
-        onOpenSharedLinks={() => {
-          setSharedLinksOpen(true);
-          setMobileSidebarOpen(false);
-        }}
-        onOpenDocuments={() => {
-          setDocsOpen(true);
-          setMobileSidebarOpen(false);
-        }}
-        onOpenMemory={() => {
-          setMemoryOpen(true);
-          setMobileSidebarOpen(false);
-        }}
-        onRequestClearAll={() => setClearAllOpen(true)}
-        onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
-        onRequestLogout={() => setLogoutOpen(true)}
-      />
+      {(isSignedIn || isWorkspacePending) && (
+        <Sidebar
+          isSignedIn={isSignedIn}
+          authLoading={isWorkspacePending}
+          mobileOpen={mobileSidebarOpen}
+          desktopOpen={desktopSidebarOpen ?? true}
+          ready={
+            !isWorkspacePending && (!isSignedIn || desktopSidebarOpen !== null)
+          }
+          chats={chat.chats}
+          chatsLoading={isWorkspacePending || chat.chatsLoading}
+          activeChatId={chat.activeChatId}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          onToggleDesktop={() => {
+            setDesktopSidebarOpen((prev) => {
+              const next = !(prev ?? true);
+              if (isSignedIn) {
+                fetch("/api/user/preferences", {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ desktopSidebarOpen: next }),
+                }).catch(() => {});
+              }
+              return next;
+            });
+          }}
+          onNewChat={handleNewChat}
+          onOpenSearch={() => {
+            setSearchOpen(true);
+            setMobileSidebarOpen(false);
+          }}
+          onSelectChat={handleSelectChat}
+          onRenameChat={chat.renameChat}
+          onTogglePinChat={chat.togglePinChat}
+          onShareChat={(target) => {
+            setMobileSidebarOpen(false);
+            handleShareChat(target.id);
+          }}
+          onRequestDeleteChat={setPendingDeleteChat}
+          onOpenSharedLinks={() => {
+            setSharedLinksOpen(true);
+            setMobileSidebarOpen(false);
+          }}
+          onOpenDocuments={() => {
+            setDocsOpen(true);
+            setMobileSidebarOpen(false);
+          }}
+          onOpenMemory={() => {
+            setMemoryOpen(true);
+            setMobileSidebarOpen(false);
+          }}
+          onRequestClearAll={() => setClearAllOpen(true)}
+          onRequestDeleteAccount={() => setDeleteAccountOpen(true)}
+          onRequestLogout={() => setLogoutOpen(true)}
+        />
+      )}
 
       <div className="flex h-dvh min-w-0 flex-1 flex-col bg-black md:bg-[#212121]">
         <ChatHeader

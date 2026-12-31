@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  useEffect,
+  useCallback,
   useRef,
   useState,
   type SubmitEvent,
@@ -15,6 +15,7 @@ import {
   PaperclipIcon,
   StopIcon,
 } from "@/components/icons";
+import { useClickOutside } from "@/hooks/useDialogBehavior";
 import { FREEAI_MODELS } from "@/types/chat";
 
 const MODEL_DESCRIPTIONS: Record<string, string> = {
@@ -55,23 +56,19 @@ export function ChatComposer({
   dailyUsage,
 }: ChatComposerProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quotaOpen, setQuotaOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const quotaRef = useRef<HTMLDivElement>(null);
 
   const activeModel =
     FREEAI_MODELS.find((m) => m.id === model) ?? FREEAI_MODELS[0];
   const shortLabel = activeModel.label.replace(" (Fast)", "");
 
-  // Close model menu when clicking outside
-  useEffect(() => {
-    if (!menuOpen) return;
-    function handleOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [menuOpen]);
+  const closeMenus = useCallback(() => {
+    setMenuOpen(false);
+    setQuotaOpen(false);
+  }, []);
+  useClickOutside(menuOpen || quotaOpen, [menuRef, quotaRef], closeMenus);
 
   return (
     <form onSubmit={onSubmit} className="mx-auto w-full max-w-3xl">
@@ -101,16 +98,67 @@ export function ChatComposer({
               </button>
             )}
             {dailyUsage && (
-              <span
-                title="Daily message limit"
-                className={`text-[11px] tabular-nums ${
-                  dailyUsage.remaining <= 5
-                    ? "text-amber-300/90"
-                    : "text-[#8e8e8e]"
-                }`}
-              >
-                {dailyUsage.remaining} of {dailyUsage.limit} left today
-              </span>
+              <div className="relative" ref={quotaRef}>
+                <button
+                  type="button"
+                  onClick={() => setQuotaOpen((prev) => !prev)}
+                  aria-label="View daily message limit"
+                  aria-expanded={quotaOpen}
+                  className={`flex h-8 items-center gap-1 rounded-full border border-white/8 bg-white/6 px-2.5 text-xs font-medium tabular-nums transition duration-150 hover:bg-white/12 hover:text-white active:scale-95 ${
+                    dailyUsage.remaining <= 5
+                      ? "text-amber-300"
+                      : "text-[#d4d4d4]"
+                  }`}
+                >
+                  <span>
+                    {dailyUsage.remaining}/{dailyUsage.limit}
+                  </span>
+                  <ChevronDownIcon
+                    className={`h-3.5 w-3.5 text-[#9b9b9b] transition-transform duration-150 ${
+                      quotaOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {quotaOpen && (
+                  <div className="animate-dialog-in absolute bottom-full left-0 z-50 mb-2 w-60 rounded-2xl border border-white/10 bg-[#2f2f2f] p-3.5 shadow-2xl shadow-black/60">
+                    <div className="flex items-center justify-between text-[13px] font-medium text-[#ececec]">
+                      <span>Daily messages</span>
+                      <span className="tabular-nums">
+                        {dailyUsage.remaining}/{dailyUsage.limit}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#9b9b9b]">
+                      {dailyUsage.remaining} of {dailyUsage.limit} messages left
+                      today
+                    </p>
+                    <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          dailyUsage.remaining <= 5
+                            ? "bg-amber-400"
+                            : "bg-emerald-400"
+                        }`}
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            Math.max(
+                              0,
+                              (dailyUsage.remaining /
+                                Math.max(1, dailyUsage.limit)) *
+                                100
+                            )
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <div className="my-2.5 h-px bg-white/8" />
+                    <p className="text-[11px] text-[#9b9b9b]">
+                      Resets daily at 00:00 UTC
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 

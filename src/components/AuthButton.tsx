@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { LogoutIcon, TrashIcon } from "@/components/icons";
+import { useClickOutside } from "@/hooks/useDialogBehavior";
 
 interface AuthButtonProps {
   variant?: "header" | "sidebar" | "rail";
@@ -56,16 +57,8 @@ export function AuthButton({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    function handleOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutside);
-    return () => document.removeEventListener("mousedown", handleOutside);
-  }, [menuOpen]);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useClickOutside(menuOpen, [menuRef], closeMenu);
 
   if (status === "loading" || session === undefined) {
     return <div className="size-9 animate-pulse rounded-full bg-white/10" />;

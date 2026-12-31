@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CheckIcon, CloseIcon, CopyIcon, TrashIcon } from "@/components/icons";
+import { useEscapeKey } from "@/hooks/useDialogBehavior";
 import type { ChatSummary } from "@/types/chat";
 
 interface SharedLinksModalProps {
@@ -34,14 +35,7 @@ export function SharedLinksModal({
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
 
-  useEffect(() => {
-    if (!open || pendingRevoke || pendingRevokeAll) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, pendingRevoke, pendingRevokeAll, onClose]);
+  useEscapeKey(open && !pendingRevoke && !pendingRevokeAll, onClose);
 
   if (!open) return null;
 

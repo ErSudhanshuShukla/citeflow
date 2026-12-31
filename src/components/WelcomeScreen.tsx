@@ -14,9 +14,9 @@ export function SignedOutScreen() {
       <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
         What can I help with?
       </h1>
-      <p className="mt-3 max-w-md text-sm text-[#9b9b9b] sm:text-base">
-        Sign in with Google to use CiteFlow for fast chat, coding, and
-        reasoning.
+      <p className="mt-3 max-w-md text-sm leading-relaxed text-[#9b9b9b] sm:text-base">
+        An intelligent AI workspace for cited answers, live tools, and
+        persistent memory.
       </p>
       <button
         type="button"

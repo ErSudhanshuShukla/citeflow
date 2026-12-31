@@ -26,14 +26,18 @@ export function ChatHeader({
 }: ChatHeaderProps) {
   return (
     <header className="flex h-16 shrink-0 items-center justify-between px-4 md:h-14">
-      <button
-        type="button"
-        onClick={onOpenMobileSidebar}
-        aria-label="Open sidebar"
-        className="flex size-10 items-center justify-center rounded-full border border-white/8 bg-white/8 text-white transition hover:bg-white/14 active:scale-95 md:hidden"
-      >
-        <TwoLineMenuIcon />
-      </button>
+      {isSignedIn ? (
+        <button
+          type="button"
+          onClick={onOpenMobileSidebar}
+          aria-label="Open sidebar"
+          className="flex size-10 items-center justify-center rounded-full border border-white/8 bg-white/8 text-white transition hover:bg-white/14 active:scale-95 md:hidden"
+        >
+          <TwoLineMenuIcon />
+        </button>
+      ) : (
+        <div className="md:hidden" />
+      )}
 
       <div className="hidden md:block" />
 
