@@ -3,6 +3,7 @@ import { handleApiError } from "@/lib/errors";
 import { connectDB } from "@/lib/mongodb";
 import { requireUser } from "@/lib/routeAuth";
 import Chat from "@/models/Chat";
+import ChatChunk from "@/models/ChatChunk";
 import KnowledgeDoc from "@/models/Document";
 import KnowledgeChunk from "@/models/KnowledgeChunk";
 import User from "@/models/User";
@@ -18,6 +19,7 @@ export async function DELETE() {
 
     await Promise.all([
       Chat.deleteMany({ userId }),
+      ChatChunk.deleteMany({ userId }),
       KnowledgeDoc.deleteMany({ userId }),
       KnowledgeChunk.deleteMany({ userId }),
       User.findByIdAndDelete(userId),

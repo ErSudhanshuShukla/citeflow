@@ -96,7 +96,7 @@ flowchart TD
 
 ### Dual Memory
 1. **Persistent Memory (`User.memories[]`):** Saves explicit preferences (*"Remember that I prefer TypeScript"*) and applies them to non-temporary chats. Managed in the **Memory** modal (`20` items, `200` chars each).
-2. **Cross-Chat Search (`search_past_chats`):** Pulls relevant context from the user's previous 20 chats when earlier conversations are referenced.
+2. **Cross-Chat Search (`search_past_chats`):** Semantic vector search (`chat_vector_index` on `chatchunks`) across previous saved chat turns using the same Gemini 768-dim embeddings.
 
 ### Chat Experience, Sharing & Data Control
 - **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort, `Ctrl+K` search, **Temporary Chat**, **Edit & resend**, **Stop** (rolls back DB turn & restores composer), clickable citation pills, scroll-to-bottom button, and offline/limit banner.

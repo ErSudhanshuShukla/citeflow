@@ -1,7 +1,9 @@
 import mongoose from "mongoose";
+import { embedDocuments } from "@/lib/embeddings";
 import { connectDB } from "@/lib/mongodb";
 import { logger } from "@/lib/logger";
 import Chat from "@/models/Chat";
+import ChatChunk from "@/models/ChatChunk";
 import type { ChatMessage } from "@/types/chat";
 
 // Short sidebar title derived from the first user prompt
@@ -73,6 +75,9 @@ export async function resolveOrCreateChat({
             $set.title = createChatTitle(latestMessage.content);
           }
           await Chat.updateOne({ _id: existing._id, userId }, { $set });
+          await ChatChunk.deleteMany({ chatId: existing._id, userId }).catch(
+            () => {}
+          );
           return {
             chatId: existing._id.toString(),
             createdNew: false,
@@ -176,17 +181,49 @@ export async function rollbackAbortedTurn({
 export async function saveAssistantReply(
   chatId: string,
   userId: string,
-  content: string
+  content: string,
+  userPrompt?: string
 ) {
   const trimmed = content.trim();
   if (!trimmed) return;
 
   try {
     await connectDB();
-    await Chat.updateOne(
+    const updated = await Chat.findOneAndUpdate(
       { _id: chatId, userId },
-      { $push: { messages: { role: "assistant", content: trimmed } } }
-    );
+      { $push: { messages: { role: "assistant", content: trimmed } } },
+      { new: true }
+    )
+      .select("title")
+      .lean();
+
+    // Embed the completed turn into `chatchunks` for cross-chat Atlas Vector Search
+    const entries: { role: "user" | "assistant"; text: string }[] = [];
+    if (userPrompt?.trim()) {
+      entries.push({ role: "user", text: userPrompt.trim().slice(0, 1200) });
+    }
+    entries.push({ role: "assistant", text: trimmed.slice(0, 1200) });
+
+    void embedDocuments(entries.map((e) => e.text))
+      .then((vectors) =>
+        ChatChunk.insertMany(
+          entries.map((entry, idx) => ({
+            userId,
+            chatId,
+            chatTitle: updated?.title || "Chat",
+            role: entry.role,
+            text: entry.text,
+            embedding: vectors[idx],
+          }))
+        )
+      )
+      .catch((embedErr) => {
+        logger.warn("Skipped chat turn vector indexing", {
+          error: embedErr,
+          userId,
+          chatId,
+        });
+      });
   } catch (err) {
     logger.error("Failed to save assistant reply", { error: err, userId, chatId });
   }

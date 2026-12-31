@@ -1,15 +1,26 @@
 import mongoose from "mongoose";
 import { traceable } from "langsmith/traceable";
 import type { AgentTool, ToolContext, ToolResult } from "@/lib/agent/tools/types";
+import { CHAT_VECTOR_INDEX_NAME, embedQuery } from "@/lib/embeddings";
 import { connectDB } from "@/lib/mongodb";
-import { retrieveTopChunks, type RetrievedChunk } from "@/lib/rag";
-import Chat from "@/models/Chat";
+import ChatChunk from "@/models/ChatChunk";
 
 const PAST_CHAT_QUERY_PATTERN =
   /\b(previous chat|earlier chat|last chat|before|we talked|we discussed|i asked|i told you|remember when|past conversation|pichhli chat|pehle bataya|pehle pucha|yaad hai)\b/i;
 
+const MIN_CHAT_VECTOR_SCORE = 0.72;
+
+interface ChatVectorRow {
+  chatId: mongoose.Types.ObjectId;
+  chatTitle: string;
+  role: "user" | "assistant";
+  text: string;
+  score: number;
+}
+
 /**
- * LangSmith-traced Hybrid RAG search over the signed-in user's past MongoDB chats.
+ * LangSmith-traced semantic search over past MongoDB chat turns using
+ * Gemini embeddings + Atlas Vector Search (`chat_vector_index`).
  * Excludes the currently open chat so results only bring in cross-chat memory.
  */
 const runPastChatSearch = traceable(
@@ -17,53 +28,52 @@ const runPastChatSearch = traceable(
     query: string,
     userId: string,
     excludeChatId?: string | null
-  ): Promise<RetrievedChunk[]> => {
+  ): Promise<ChatVectorRow[]> => {
     await connectDB();
+    const queryVector = await embedQuery(query);
 
-    const filter =
-      excludeChatId && mongoose.isValidObjectId(excludeChatId)
-        ? { userId, _id: { $ne: excludeChatId } }
-        : { userId };
+    const rows = await ChatChunk.aggregate<ChatVectorRow>([
+      {
+        $vectorSearch: {
+          index: CHAT_VECTOR_INDEX_NAME,
+          path: "embedding",
+          queryVector,
+          numCandidates: 60,
+          limit: 8,
+          filter: { userId: new mongoose.Types.ObjectId(userId) },
+        },
+      },
+      {
+        $project: {
+          chatId: 1,
+          chatTitle: 1,
+          role: 1,
+          text: 1,
+          score: { $meta: "vectorSearchScore" },
+        },
+      },
+    ]);
 
-    const chats = await Chat.find(filter, {
-      title: 1,
-      messages: { $slice: -20 },
-    })
-      .sort({ updatedAt: -1 })
-      .limit(20)
-      .lean();
-
-    if (chats.length === 0) return [];
-
-    // Convert each recent chat's user/assistant messages into searchable chunks
-    const docs = chats
-      .map((chat) => ({
-        id: chat._id.toString(),
-        title: chat.title,
-        chunks: chat.messages
-          .filter((m) => m.role === "user" || m.role === "assistant")
-          .slice(-20)
-          .map((m, idx) => ({
-            index: idx,
-            text: `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 500)}`,
-          })),
-      }))
-      .filter((d) => d.chunks.length > 0);
-
-    return retrieveTopChunks(query, docs, 3);
+    return rows
+      .filter(
+        (row) =>
+          row.score >= MIN_CHAT_VECTOR_SCORE &&
+          (!excludeChatId || row.chatId.toString() !== excludeChatId)
+      )
+      .slice(0, 3);
   },
   { name: "tool:search_past_chats", run_type: "retriever" }
 );
 
 /**
- * Past Chats Memory Tool — retrieves relevant snippets from previous saved chats
- * when the user asks about earlier conversations (skipped in Temporary Chat mode).
+ * Past Chats Memory Tool — retrieves semantically relevant snippets from previous
+ * saved chats via MongoDB Atlas Vector Search (skipped in Temporary Chat mode).
  */
 export const searchPastChatsTool: AgentTool = {
   name: "search_past_chats",
   label: "Searching past chats",
   description:
-    "Searches the user's previous saved conversations for relevant context.",
+    "Semantic vector search across the user's previous saved conversations.",
   shouldRun: (ctx) =>
     !ctx.temporary && PAST_CHAT_QUERY_PATTERN.test(ctx.query),
   execute: async (ctx: ToolContext): Promise<ToolResult | null> => {
@@ -82,7 +92,10 @@ export const searchPastChatsTool: AgentTool = {
     }
 
     const formatted = hits
-      .map((h) => `[Chat: ${h.docTitle}]\n${h.text}`)
+      .map(
+        (h) =>
+          `[Chat: ${h.chatTitle}]\n${h.role === "user" ? "User" : "Assistant"}: ${h.text}`
+      )
       .join("\n\n");
 
     return {
