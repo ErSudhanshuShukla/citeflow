@@ -3,9 +3,7 @@ import { runCiteFlowAgent } from "@/agent/graph";
 import { sanitizeOutputText } from "@/agent/guardrails";
 import {
   createTextStream,
-  resolveOrCreateChat,
-  rollbackAbortedTurn,
-  saveAssistantReply,
+  persistCompletedTurn,
 } from "@/lib/ai/chatStream";
 import { freeAiChatStreamWithFallback } from "@/lib/ai/freeai";
 import { getServerEnv } from "@/lib/core/env";
@@ -57,19 +55,9 @@ export async function POST(req: NextRequest) {
 
     const model = body.model || env.FREEAI_MODEL;
     const latestMessage = body.messages[body.messages.length - 1];
-
-    const chatTurn =
-      body.temporary === true
-        ? null
-        : await resolveOrCreateChat({
-            chatId: body.chatId,
-            userId,
-            model,
-            latestMessage,
-            replaceFromIndex: body.replaceFromIndex,
-          });
-    const activeChatId = chatTurn?.chatId ?? null;
-    let assistantSaved = false;
+    const isTemporary = body.temporary === true;
+    let activeChatId: string | null = isTemporary ? null : (body.chatId ?? null);
+    let turnSaved = false;
     let clientCancelled = false;
     const isAborted = () => clientCancelled || req.signal.aborted;
     const streamAbort = new AbortController();
@@ -77,10 +65,30 @@ export async function POST(req: NextRequest) {
       once: true,
     });
 
-    const persistReply = async (content: string, sanitizedUserText?: string) => {
-      if (!activeChatId || isAborted() || assistantSaved) return;
-      assistantSaved = true;
-      await saveAssistantReply(activeChatId, userId, content, sanitizedUserText);
+    const sendRef: { current: ((event: StreamEvent) => void) | null } = {
+      current: null,
+    };
+
+    // Save BOTH user prompt and assistant reply atomically ONLY on clean completion
+    const persistTurn = async (
+      assistantContent: string,
+      sanitizedUserText?: string
+    ) => {
+      if (isTemporary || isAborted() || turnSaved) return;
+      turnSaved = true;
+      const savedId = await persistCompletedTurn({
+        chatId: activeChatId,
+        userId,
+        model,
+        latestMessage,
+        assistantContent,
+        replaceFromIndex: body.replaceFromIndex,
+        sanitizedUserMessage: sanitizedUserText,
+      });
+      if (savedId) {
+        activeChatId = savedId;
+        sendRef.current?.({ type: "meta", chatId: savedId });
+      }
     };
 
     const encoder = new TextEncoder();
@@ -98,6 +106,7 @@ export async function POST(req: NextRequest) {
             // Client already disconnected
           }
         };
+        sendRef.current = send;
 
         try {
           if (activeChatId) send({ type: "meta", chatId: activeChatId });
@@ -106,7 +115,7 @@ export async function POST(req: NextRequest) {
           const agent = await runCiteFlowAgent({
             messages: body.messages,
             userId,
-            temporary: body.temporary === true,
+            temporary: isTemporary,
             activeChatId,
             onStep: (step) => send({ type: "step", step }),
           });
@@ -114,7 +123,7 @@ export async function POST(req: NextRequest) {
           // If input guardrail blocked the request, return refusal without calling the LLM
           if (agent.blockedMessage) {
             send({ type: "token", text: agent.blockedMessage });
-            await persistReply(agent.blockedMessage);
+            await persistTurn(agent.blockedMessage);
             return;
           }
 
@@ -171,13 +180,13 @@ export async function POST(req: NextRequest) {
               data?.choices?.[0]?.message?.content ?? "No reply received."
             );
             send({ type: "token", text: reply });
-            await persistReply(reply, sanitizedUserText);
+            await persistTurn(reply, sanitizedUserText);
           } else {
             const textStream = createTextStream({
               upstreamBody: upstream.body,
               signal: streamAbort.signal,
               onComplete: async (fullText) => {
-                await persistReply(sanitizeOutputText(fullText), sanitizedUserText);
+                await persistTurn(sanitizeOutputText(fullText), sanitizedUserText);
               },
             });
 
@@ -220,14 +229,6 @@ export async function POST(req: NextRequest) {
             });
           }
         } finally {
-          // If the user clicked Stop before reply finished saving, roll back the prompt too
-          if (isAborted() && !assistantSaved) {
-            await rollbackAbortedTurn({
-              turn: chatTurn,
-              userId,
-              latestMessage,
-            });
-          }
           try {
             controller.close();
           } catch {

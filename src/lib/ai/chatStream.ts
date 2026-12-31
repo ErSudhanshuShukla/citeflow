@@ -260,6 +260,131 @@ async function refreshUserMemories(userId: string, userMessage: string): Promise
   if (added > 0) await user.save();
 }
 
+// Atomically saves BOTH the user prompt and completed assistant reply in one DB write.
+// Called ONLY after streaming finishes cleanly — never before, so Stop/abort leaves zero DB trace.
+export async function persistCompletedTurn({
+  chatId,
+  userId,
+  model,
+  latestMessage,
+  assistantContent,
+  replaceFromIndex,
+  sanitizedUserMessage,
+}: {
+  chatId?: string | null;
+  userId: string;
+  model: string;
+  latestMessage: ChatMessage;
+  assistantContent: string;
+  replaceFromIndex?: number;
+  sanitizedUserMessage?: string;
+}): Promise<string | null> {
+  const trimmedReply = assistantContent.trim();
+  if (!trimmedReply) return null;
+
+  const assistantMessage: ChatMessage = {
+    role: "assistant",
+    content: trimmedReply,
+  };
+
+  try {
+    await connectDB();
+    let savedChatId: string | null = null;
+
+    if (chatId && mongoose.isValidObjectId(chatId)) {
+      const isEdit =
+        typeof replaceFromIndex === "number" && replaceFromIndex >= 0;
+      const existing = await Chat.findOne({ _id: chatId, userId }).select(
+        isEdit ? "_id title messages" : "_id title"
+      );
+
+      if (existing) {
+        if (isEdit) {
+          const previousMessages = existing.messages.map((m) => ({
+            role: m.role,
+            content: m.content,
+          }));
+          const nextMessages = [
+            ...replaceMessagesFromIndex(
+              previousMessages,
+              replaceFromIndex,
+              latestMessage
+            ),
+            assistantMessage,
+          ];
+          const $set: {
+            model: string;
+            messages: ChatMessage[];
+            title?: string;
+            summary?: string;
+          } = { model, messages: nextMessages };
+          if (
+            (replaceFromIndex === 0 || existing.title === "New chat") &&
+            latestMessage.role === "user"
+          ) {
+            $set.title = createChatTitle(latestMessage.content);
+          }
+          if (replaceFromIndex === 0) $set.summary = "";
+          await Chat.updateOne({ _id: existing._id, userId }, { $set });
+          savedChatId = existing._id.toString();
+        } else {
+          const update: {
+            $push: { messages: { $each: ChatMessage[] } };
+            $set: { model: string; title?: string };
+          } = {
+            $push: { messages: { $each: [latestMessage, assistantMessage] } },
+            $set: { model },
+          };
+          if (existing.title === "New chat" && latestMessage.role === "user") {
+            update.$set.title = createChatTitle(latestMessage.content);
+          }
+          await Chat.updateOne({ _id: existing._id, userId }, update);
+          savedChatId = existing._id.toString();
+        }
+      }
+    }
+
+    if (!savedChatId) {
+      const created = await Chat.create({
+        userId,
+        title:
+          latestMessage.role === "user"
+            ? createChatTitle(latestMessage.content)
+            : "New chat",
+        model,
+        messages: [latestMessage, assistantMessage],
+      });
+      savedChatId = created._id.toString();
+    }
+
+    void refreshChatSummary(savedChatId, userId).catch((err) => {
+      logger.warn("Skipped chat summary refresh", {
+        error: err,
+        userId,
+        chatId: savedChatId,
+      });
+    });
+
+    if (sanitizedUserMessage) {
+      void refreshUserMemories(userId, sanitizedUserMessage).catch((err) => {
+        logger.warn("Skipped background memory extraction", {
+          error: err,
+          userId,
+        });
+      });
+    }
+
+    return savedChatId;
+  } catch (err) {
+    logger.error("Failed to persist completed chat turn", {
+      error: err,
+      userId,
+      chatId,
+    });
+    return null;
+  }
+}
+
 export async function saveAssistantReply(
   chatId: string,
   userId: string,
