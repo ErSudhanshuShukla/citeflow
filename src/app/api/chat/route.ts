@@ -70,18 +70,28 @@ export async function POST(req: NextRequest) {
           });
     const activeChatId = chatTurn?.chatId ?? null;
     let assistantSaved = false;
+    let clientCancelled = false;
+    const isAborted = () => clientCancelled || req.signal.aborted;
+    const streamAbort = new AbortController();
+    req.signal.addEventListener("abort", () => streamAbort.abort(), {
+      once: true,
+    });
 
     const persistReply = async (content: string, sanitizedUserText?: string) => {
-      if (!activeChatId || req.signal.aborted || assistantSaved) return;
+      if (!activeChatId || isAborted() || assistantSaved) return;
       assistantSaved = true;
       await saveAssistantReply(activeChatId, userId, content, sanitizedUserText);
     };
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        clientCancelled = true;
+        streamAbort.abort();
+      },
       async start(controller) {
         const send = (event: StreamEvent) => {
-          if (req.signal.aborted) return;
+          if (isAborted()) return;
           try {
             controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
           } catch {
@@ -142,7 +152,7 @@ export async function POST(req: NextRequest) {
                 { role: "system", content: agent.systemPrompt },
                 ...contextMessages,
               ],
-              signal: req.signal,
+              signal: streamAbort.signal,
             });
 
           send({ type: "meta", model: usedModel });
@@ -165,7 +175,7 @@ export async function POST(req: NextRequest) {
           } else {
             const textStream = createTextStream({
               upstreamBody: upstream.body,
-              signal: req.signal,
+              signal: streamAbort.signal,
               onComplete: async (fullText) => {
                 await persistReply(sanitizeOutputText(fullText), sanitizedUserText);
               },
@@ -199,7 +209,7 @@ export async function POST(req: NextRequest) {
             },
           });
         } catch (err) {
-          if (!req.signal.aborted) {
+          if (!isAborted()) {
             logger.error("Chat stream error", { error: err });
             send({
               type: "error",
@@ -211,7 +221,7 @@ export async function POST(req: NextRequest) {
           }
         } finally {
           // If the user clicked Stop before reply finished saving, roll back the prompt too
-          if (req.signal.aborted && !assistantSaved) {
+          if (isAborted() && !assistantSaved) {
             await rollbackAbortedTurn({
               turn: chatTurn,
               userId,

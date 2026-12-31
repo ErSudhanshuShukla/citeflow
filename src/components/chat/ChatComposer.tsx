@@ -214,6 +214,7 @@ export function ChatComposer({
 
           {loading ? (
             <button
+              key="stop-btn"
               type="button"
               onClick={onStop}
               aria-label="Stop generating"
@@ -224,6 +225,7 @@ export function ChatComposer({
             </button>
           ) : (
             <button
+              key="send-btn"
               type="submit"
               disabled={disabled || !input.trim()}
               aria-label="Send message"

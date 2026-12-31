@@ -33,6 +33,7 @@ export function useChatWorkspace(userId?: string) {
   const abortRef = useRef<AbortController | null>(null);
   const selectAbortRef = useRef<AbortController | null>(null);
   const selectReqIdRef = useRef(0);
+  const lastStopAtRef = useRef(0);
 
   const fetchChats = useCallback(async () => {
     setChatsLoading(true);
@@ -104,6 +105,7 @@ export function useChatWorkspace(userId?: string) {
   }, []);
 
   const stopStream = useCallback(() => {
+    lastStopAtRef.current = Date.now();
     abortStream("stop");
   }, [abortStream]);
 
@@ -305,6 +307,8 @@ export function useChatWorkspace(userId?: string) {
   ) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
+    // Ignore accidental re-submit triggered in the same tap/click as the Stop button
+    if (Date.now() - lastStopAtRef.current < 350) return;
 
     setError(null);
     const prevMessages = messages;
