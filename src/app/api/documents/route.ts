@@ -54,8 +54,10 @@ export async function POST(req: NextRequest) {
 
     const document = await createKnowledgeDocument({
       userId: user.id,
+      email: user.email,
       title,
       content,
+      action: "add",
     });
 
     return NextResponse.json({ document }, { status: 201 });
