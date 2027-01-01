@@ -25,11 +25,11 @@ export function WorkspaceSkeleton() {
         <div className="flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-[#1f1f1f] px-4 py-2.5">
           <div className="h-7 w-28 animate-pulse rounded-lg bg-white/6" />
           <div className="flex items-center justify-end gap-2">
-            <div className="h-8 w-24 animate-pulse rounded-full bg-white/6" />
-            <div className="size-8 animate-pulse rounded-full bg-white/10" />
+            <div className="h-9 w-24 animate-pulse rounded-full bg-white/6 md:h-8" />
+            <div className="size-9 animate-pulse rounded-full bg-white/10 md:size-8" />
           </div>
         </div>
-        <div className="mx-auto mt-2 h-3.5 w-52 animate-pulse rounded bg-white/5" />
+        <div className="mx-auto mt-2 h-4 w-56 animate-pulse rounded bg-white/5 md:h-3.5 md:w-52" />
       </div>
 
       <div className="mt-4 hidden gap-2 md:flex">
@@ -77,7 +77,7 @@ export function SidebarChatsSkeleton() {
       {Array.from({ length: 6 }).map((_, index) => (
         <div
           key={index}
-          className="h-9 w-full animate-pulse rounded-lg bg-white/6"
+          className="h-10.5 w-full animate-pulse rounded-lg bg-white/6 md:h-9"
         />
       ))}
     </div>

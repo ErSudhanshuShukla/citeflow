@@ -42,16 +42,16 @@ export const AgentSteps = memo(function AgentSteps({ steps }: AgentStepsProps) {
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
-        className="inline-flex items-center gap-1.5 rounded-full py-1 text-xs font-medium text-[#9b9b9b] transition hover:text-[#e5e5e5]"
+        className="inline-flex items-center gap-1.5 rounded-full py-1 text-[13px] font-medium text-[#9b9b9b] transition hover:text-[#e5e5e5] md:text-xs"
       >
         {isRunning ? (
           <span className="size-2 animate-pulse rounded-full bg-white/80" />
         ) : (
-          <CheckIcon className="size-3.5 text-emerald-400/90" />
+          <CheckIcon className="size-4 text-emerald-400/90 md:size-3.5" />
         )}
         <span>{summary}</span>
         <ChevronDownIcon
-          className={`size-3.5 transition-transform duration-150 ${
+          className={`size-4 transition-transform duration-150 md:size-3.5 ${
             expanded ? "rotate-180" : ""
           }`}
         />
@@ -62,7 +62,7 @@ export const AgentSteps = memo(function AgentSteps({ steps }: AgentStepsProps) {
           {visibleSteps.map((step) => {
             const stepTime = formatDuration(step.durationMs);
             return (
-              <li key={step.id} className="text-xs leading-relaxed">
+              <li key={step.id} className="text-[13px] leading-relaxed md:text-xs">
                 <div className="flex items-center gap-2">
                   {step.status === "running" ? (
                     <span className="size-1.5 animate-pulse rounded-full bg-white" />

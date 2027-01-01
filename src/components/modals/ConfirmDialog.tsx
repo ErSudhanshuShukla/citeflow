@@ -58,8 +58,8 @@ export function ConfirmDialog({
         className="animate-sheet-in w-full overflow-hidden rounded-t-3xl border-x border-t border-white/10 bg-[#2f2f2f] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white shadow-2xl sm:max-w-sm sm:rounded-2xl sm:border sm:pb-5"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-base font-semibold text-white">{title}</h2>
-        <div className="mt-2 text-sm leading-relaxed text-[#b4b4b4]">
+        <h2 className="text-[18px] font-semibold text-white md:text-base">{title}</h2>
+        <div className="mt-2 text-[15px] leading-relaxed text-[#b4b4b4] md:text-sm">
           {description}
         </div>
         <div className="mt-5 flex items-center justify-end gap-2">

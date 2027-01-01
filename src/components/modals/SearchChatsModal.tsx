@@ -63,20 +63,20 @@ export function SearchChatsModal({
       >
         {/* Search input header */}
         <div className="flex items-center gap-3 border-b border-white/8 px-4 py-3.5">
-          <SearchIcon className="size-4.5 shrink-0 text-[#9b9b9b]" />
+          <SearchIcon className="size-5 shrink-0 text-[#9b9b9b] md:size-4.5" />
           <input
             type="text"
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search chats..."
-            className="flex-1 bg-transparent text-[15px] text-white placeholder-[#9b9b9b] focus:outline-hidden"
+            className="flex-1 bg-transparent text-[16px] text-white placeholder-[#9b9b9b] focus:outline-hidden md:text-[15px]"
           />
           <button
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="flex size-7 items-center justify-center rounded-lg text-[#9b9b9b] transition hover:bg-white/10 hover:text-white"
+            className="flex size-8 items-center justify-center rounded-lg text-[#9b9b9b] transition hover:bg-white/10 hover:text-white md:size-7"
           >
             <CloseIcon />
           </button>
@@ -90,13 +90,13 @@ export function SearchChatsModal({
               onNewChat();
               onClose();
             }}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-[#ececec] transition hover:bg-white/8"
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-[#ececec] transition hover:bg-white/8 md:py-2.5 md:text-sm"
           >
-            <ComposeIcon className="size-4.5 shrink-0 text-[#b4b4b4]" />
+            <ComposeIcon className="size-5 shrink-0 text-[#b4b4b4] md:size-4.5" />
             <span>New chat</span>
           </button>
 
-          <p className="px-3 pb-1.5 pt-3 text-xs font-medium text-[#8e8e8e]">
+          <p className="px-3 pb-1.5 pt-3 text-[13px] font-medium text-[#8e8e8e] md:text-xs">
             {trimmed ? "Results" : "Recents"}
           </p>
 
@@ -116,9 +116,9 @@ export function SearchChatsModal({
                       onSelectChat(chat.id);
                       onClose();
                     }}
-                    className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-[#e0e0e0] transition hover:bg-white/8 hover:text-white"
+                    className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-[15px] text-[#e0e0e0] transition hover:bg-white/8 hover:text-white md:py-2.5 md:text-sm"
                   >
-                    <ChatBubbleIcon className="size-4 shrink-0 text-[#8e8e8e]" />
+                    <ChatBubbleIcon className="size-4.5 shrink-0 text-[#8e8e8e] md:size-4" />
                     <span className="min-w-0 flex-1 truncate">{chat.title}</span>
                   </button>
                 </li>

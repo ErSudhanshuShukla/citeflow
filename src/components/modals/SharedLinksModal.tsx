@@ -77,7 +77,7 @@ export function SharedLinksModal({
       open={open}
       ariaLabel="Shared links"
       title="Shared links"
-      subtitle="Anyone with a shared link can view the shared chat. Revoking a shared link stops others from viewing it. It does not delete your original chat."
+      subtitle="Public read-only links. Revoking won't delete your chat."
       maxWidthClass="sm:max-w-2xl"
       maxHeightClass="max-h-[82dvh]"
       escapeEnabled={!pendingRevoke && !pendingRevokeAll}
@@ -110,7 +110,7 @@ export function SharedLinksModal({
           <ConfirmDialog
             open={pendingRevokeAll}
             title="Revoke all shared links?"
-            description="All public share links will stop working immediately. Your original chats will not be deleted."
+            description="Revoke all links? Chats stay safe."
             confirmLabel="Revoke all"
             loadingLabel="Revoking..."
             variant="danger"
@@ -125,12 +125,11 @@ export function SharedLinksModal({
       <div className="scrollbar-thin mt-5 flex-1 overflow-auto rounded-xl border border-white/10 bg-[#171717]">
           {sharedChats.length === 0 ? (
             <div className="px-4 py-12 text-center">
-              <p className="text-sm font-medium text-[#d4d4d4]">
+              <p className="text-[15px] font-medium text-[#d4d4d4] md:text-sm">
                 No shared links yet
               </p>
-              <p className="mt-1 text-xs text-[#8e8e8e]">
-                Click Share on any saved chat to create and copy a read-only
-                link.
+              <p className="mt-1 text-[13px] text-[#8e8e8e] md:text-xs">
+                Use Share on any chat to create a link.
               </p>
             </div>
           ) : (

@@ -92,9 +92,9 @@ export function ChatComposer({
                 onClick={onOpenDocuments}
                 aria-label="Upload PDF or notes"
                 title="Upload PDF or notes"
-                className="flex size-8 items-center justify-center rounded-full text-[#b4b4b4] transition duration-150 hover:bg-white/10 hover:text-white active:scale-95"
+                className="flex size-9 items-center justify-center rounded-full text-[#b4b4b4] transition duration-150 hover:bg-white/10 hover:text-white active:scale-95 md:size-8"
               >
-                <PaperclipIcon className="size-4" />
+                <PaperclipIcon className="size-4.5 md:size-4" />
               </button>
             )}
             {dailyUsage && (
@@ -104,7 +104,7 @@ export function ChatComposer({
                   onClick={() => setQuotaOpen((prev) => !prev)}
                   aria-label="View daily message limit"
                   aria-expanded={quotaOpen}
-                  className={`flex h-8 items-center gap-1 rounded-full border border-white/8 bg-white/6 px-2.5 text-xs font-medium tabular-nums transition duration-150 hover:bg-white/12 hover:text-white active:scale-95 ${
+                  className={`flex h-9 items-center gap-1 rounded-full border border-white/8 bg-white/6 px-3 text-[13px] font-medium tabular-nums transition duration-150 hover:bg-white/12 hover:text-white active:scale-95 md:h-8 md:px-2.5 md:text-xs ${
                     dailyUsage.remaining <= 5
                       ? "text-amber-300"
                       : "text-[#d4d4d4]"
@@ -114,7 +114,7 @@ export function ChatComposer({
                     {dailyUsage.remaining}/{dailyUsage.limit}
                   </span>
                   <ChevronDownIcon
-                    className={`size-3.5 text-[#9b9b9b] transition-transform duration-150 ${
+                    className={`size-4 text-[#9b9b9b] transition-transform duration-150 md:size-3.5 ${
                       quotaOpen ? "rotate-180" : ""
                     }`}
                   />
@@ -170,11 +170,11 @@ export function ChatComposer({
               onClick={() => setMenuOpen((prev) => !prev)}
               aria-label="Select AI model"
               aria-expanded={menuOpen}
-              className="flex h-8 items-center gap-1 rounded-full border border-white/8 bg-white/6 px-2.5 text-xs font-medium text-[#d4d4d4] transition duration-150 hover:bg-white/12 hover:text-white active:scale-95"
+              className="flex h-9 items-center gap-1 rounded-full border border-white/8 bg-white/6 px-3 text-[13px] font-medium text-[#d4d4d4] transition duration-150 hover:bg-white/12 hover:text-white active:scale-95 md:h-8 md:px-2.5 md:text-xs"
             >
               <span>{shortLabel}</span>
               <ChevronDownIcon
-                className={`size-3.5 text-[#9b9b9b] transition-transform duration-150 ${
+                className={`size-4 text-[#9b9b9b] transition-transform duration-150 md:size-3.5 ${
                   menuOpen ? "rotate-180" : ""
                 }`}
               />
@@ -219,9 +219,9 @@ export function ChatComposer({
               onClick={onStop}
               aria-label="Stop generating"
               title="Stop generating"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-95"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-95 md:size-8"
             >
-              <StopIcon className="size-3.5" />
+              <StopIcon className="size-4 md:size-3.5" />
             </button>
           ) : (
             <button
@@ -229,15 +229,15 @@ export function ChatComposer({
               type="submit"
               disabled={disabled || !input.trim()}
               aria-label="Send message"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#3b82f6] text-white transition hover:bg-[#2563eb] active:scale-95 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#7a7a7a] md:bg-white md:text-[#0d0d0d] md:hover:bg-[#e5e5e5] md:disabled:bg-[#676767] md:disabled:text-[#212121]"
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#3b82f6] text-white transition hover:bg-[#2563eb] active:scale-95 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#7a7a7a] md:size-8 md:bg-white md:text-[#0d0d0d] md:hover:bg-[#e5e5e5] md:disabled:bg-[#676767] md:disabled:text-[#212121]"
             >
-              <ArrowUpIcon className="size-4" />
+              <ArrowUpIcon className="size-4.5 md:size-4" />
             </button>
           )}
           </div>
         </div>
       </div>
-      <p className="mt-2 text-center text-[11px] text-[#7a7a7a]">
+      <p className="mt-2 text-center text-[12px] text-[#7a7a7a] md:text-[11px]">
         CiteFlow is AI and can make mistakes.
       </p>
     </form>

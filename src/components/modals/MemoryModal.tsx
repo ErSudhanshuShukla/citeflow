@@ -125,7 +125,7 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
       open={open}
       ariaLabel="User memory"
       title="Memory"
-      subtitle={`${memories.length} of ${limit} memories used · Up to 200 characters each`}
+      subtitle={`${memories.length} / ${limit} used · Max 200 chars`}
       icon={<SparkIcon className="size-4" />}
       closeLabel="Close memory modal"
       escapeEnabled={!pendingDelete && !clearAllOpen}
@@ -155,7 +155,7 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
           <ConfirmDialog
             open={clearAllOpen}
             title="Clear all memories?"
-            description="This will permanently remove all saved facts and preferences from your account."
+            description="Delete all saved memories?"
             confirmLabel="Clear all"
             loadingLabel="Clearing..."
             variant="danger"
@@ -171,7 +171,7 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="e.g. I prefer TypeScript and concise answers"
+            placeholder="Add a fact or preference..."
             maxLength={200}
             className="flex-1 rounded-xl border border-white/10 bg-[#171717] px-3.5 py-2 text-sm text-white placeholder-[#8e8e8e] focus:border-white/25 focus:outline-hidden"
           />
@@ -194,8 +194,7 @@ export function MemoryModal({ open, onClose, onToast }: MemoryModalProps) {
           ) : memories.length === 0 ? (
             <div className="flex h-full items-center justify-center px-4 text-center">
               <p className="text-xs text-[#8e8e8e]">
-                No memories saved yet. Tell CiteFlow what to remember or add one
-                above.
+                No memories yet.
               </p>
             </div>
           ) : (

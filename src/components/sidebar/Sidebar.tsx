@@ -162,25 +162,25 @@ export const Sidebar = memo(function Sidebar({
                 <button
                   type="button"
                   onClick={onOpenDocuments}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-[#d4d4d4] transition hover:bg-white/8 hover:text-white md:gap-2.5 md:py-2 md:text-sm"
                 >
-                  <BookIcon className="size-4 text-[#b4b4b4]" />
+                  <BookIcon className="size-5 text-[#b4b4b4] md:size-4" />
                   <span>Knowledge</span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenMemory}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-[#d4d4d4] transition hover:bg-white/8 hover:text-white md:gap-2.5 md:py-2 md:text-sm"
                 >
-                  <SparkIcon className="size-4 text-[#b4b4b4]" />
+                  <SparkIcon className="size-5 text-[#b4b4b4] md:size-4" />
                   <span>Memory</span>
                 </button>
                 <button
                   type="button"
                   onClick={onOpenSharedLinks}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#d4d4d4] transition hover:bg-white/8 hover:text-white"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] text-[#d4d4d4] transition hover:bg-white/8 hover:text-white md:gap-2.5 md:py-2 md:text-sm"
                 >
-                  <ShareIcon className="size-4 text-[#b4b4b4]" />
+                  <ShareIcon className="size-5 text-[#b4b4b4] md:size-4" />
                   <span>Shared links</span>
                 </button>
               </>

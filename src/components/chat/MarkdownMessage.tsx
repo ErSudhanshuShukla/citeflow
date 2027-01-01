@@ -89,7 +89,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({
   }
 
   return (
-    <div className="group/msg markdown-body w-full min-w-0 wrap-break-word text-[15px] leading-7 text-[#ececec]">
+    <div className="group/msg markdown-body w-full min-w-0 wrap-break-word text-[16px] leading-[1.7] text-[#ececec] md:text-[15px] md:leading-7">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -199,7 +199,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({
                         : src
                     )
                   }
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-medium transition md:px-2.5 md:py-0.5 md:text-[11px] ${
                     selected
                       ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
                       : "border-white/10 bg-white/6 text-[#c7c7c7] hover:bg-white/12 hover:text-white"
@@ -232,16 +232,16 @@ export const MarkdownMessage = memo(function MarkdownMessage({
             onClick={handleCopyReply}
             title={copiedReply ? "Copied" : "Copy response"}
             aria-label="Copy response"
-            className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-[#9b9b9b] transition hover:bg-white/8 hover:text-white"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-[#9b9b9b] transition hover:bg-white/8 hover:text-white md:h-7 md:gap-1 md:px-2 md:text-xs"
           >
             {copiedReply ? (
               <>
-                <CheckIcon className="size-3.5 text-emerald-400" />
+                <CheckIcon className="size-4 text-emerald-400 md:size-3.5" />
                 <span className="text-emerald-400">Copied</span>
               </>
             ) : (
               <>
-                <CopyIcon className="size-3.5" />
+                <CopyIcon className="size-4 md:size-3.5" />
                 <span>Copy</span>
               </>
             )}

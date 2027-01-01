@@ -33,13 +33,13 @@ export function OfflineScreen() {
       <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
         No internet connection
       </h1>
-      <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-[#9b9b9b]">
+      <p className="mt-2.5 max-w-sm text-[15px] leading-relaxed text-[#9b9b9b] md:text-sm">
         Check your Wi-Fi or mobile data connection and try again.
       </p>
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="mt-6 inline-flex h-10 items-center justify-center rounded-full bg-white px-6 text-sm font-medium text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-[0.98]"
+        className="mt-6 inline-flex h-11 items-center justify-center rounded-full bg-white px-6 text-[15px] font-medium text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-[0.98] md:h-10 md:text-sm"
       >
         Try again
       </button>
@@ -54,16 +54,16 @@ export function SignedOutScreen() {
       <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
         What can I help with?
       </h1>
-      <p className="mt-3 max-w-md text-sm leading-relaxed text-[#9b9b9b] sm:text-base">
+      <p className="mt-3 max-w-md text-[15px] leading-relaxed text-[#9b9b9b] sm:text-base">
         An intelligent AI workspace for cited answers, live tools, and
         persistent memory.
       </p>
       <button
         type="button"
         onClick={() => signIn("google")}
-        className="mt-7 inline-flex h-11 items-center justify-center gap-2.5 rounded-full bg-white px-6 text-sm font-medium text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-[0.98]"
+        className="mt-7 inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-white px-7 text-[15px] font-medium text-[#0d0d0d] transition hover:bg-[#e5e5e5] active:scale-[0.98] md:h-11 md:px-6 md:text-sm"
       >
-        <GoogleIcon className="size-4" />
+        <GoogleIcon className="size-4.5 md:size-4" />
         Continue with Google
       </button>
     </main>

@@ -158,7 +158,7 @@ export function SidebarChatList({
               <button
                 type="button"
                 onClick={() => onSelectChat(chat.id)}
-                className="min-w-0 flex-1 truncate px-2.5 py-2 text-left text-[13.5px]"
+                className="min-w-0 flex-1 truncate px-2.5 py-2.5 text-left text-[15px] md:py-2 md:text-[13.5px]"
                 title={chat.title}
               >
                 {chat.title}
@@ -177,7 +177,7 @@ export function SidebarChatList({
                   onClick={() => onTogglePinChat(chat.id, !chat.isPinned)}
                   title={chat.isPinned ? "Unpin chat" : "Pin chat"}
                   aria-label={chat.isPinned ? "Unpin chat" : "Pin chat"}
-                  className={`flex size-7 items-center justify-center rounded-md transition-all duration-200 active:scale-90 ${
+                  className={`flex size-8 items-center justify-center rounded-md transition-all duration-200 active:scale-90 md:size-7 ${
                     chat.isPinned
                       ? "text-sky-400 hover:bg-white/10 hover:text-sky-300"
                       : "text-[#9b9b9b] hover:bg-white/10 hover:text-white"
@@ -185,7 +185,7 @@ export function SidebarChatList({
                 >
                   <PinIcon
                     filled={chat.isPinned}
-                    className={`size-3.5 transition-transform duration-200 ease-out ${
+                    className={`size-4 transition-transform duration-200 ease-out md:size-3.5 ${
                       chat.isPinned ? "scale-110 -rotate-12" : "scale-100 rotate-0"
                     }`}
                   />
@@ -203,9 +203,9 @@ export function SidebarChatList({
                     title="More options"
                     aria-label="More options"
                     aria-expanded={isMenuOpen}
-                    className="flex size-7 items-center justify-center rounded-md text-[#9b9b9b] transition hover:bg-white/10 hover:text-white"
+                    className="flex size-8 items-center justify-center rounded-md text-[#9b9b9b] transition hover:bg-white/10 hover:text-white md:size-7"
                   >
-                    <MoreHorizontalIcon className="size-4" />
+                    <MoreHorizontalIcon className="size-4.5 md:size-4" />
                   </button>
 
                   {isMenuOpen && (
@@ -263,7 +263,7 @@ export function SidebarChatList({
     <div className="flex flex-col gap-4">
       {pinnedChats.length > 0 && (
         <div>
-          <p className="mb-1.5 px-2.5 text-xs font-medium text-[#8e8e8e]">
+          <p className="mb-1.5 px-2.5 text-[13px] font-medium text-[#8e8e8e] md:text-xs">
             Pinned
           </p>
           {renderItems(pinnedChats)}
@@ -273,7 +273,7 @@ export function SidebarChatList({
       {recentChats.length > 0 && (
         <div>
           <div className="mb-1.5 flex items-center justify-between px-2.5">
-            <p className="text-xs font-medium text-[#8e8e8e]">Recents</p>
+            <p className="text-[13px] font-medium text-[#8e8e8e] md:text-xs">Recents</p>
             {recentChats.length > 1 && (
               <button
                 type="button"

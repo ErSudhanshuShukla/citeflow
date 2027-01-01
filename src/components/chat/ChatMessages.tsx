@@ -63,7 +63,7 @@ export const ChatMessages = memo(function ChatMessages({
                     }
                   }}
                   autoFocus
-                  className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-white focus:outline-hidden"
+                  className="w-full resize-none bg-transparent text-[16px] leading-relaxed text-white focus:outline-hidden md:text-[15px]"
                 />
                 <div className="mt-2 flex justify-end gap-2">
                   <button
@@ -85,7 +85,7 @@ export const ChatMessages = memo(function ChatMessages({
               </div>
             ) : (
               <>
-                <div className="max-w-[85%] whitespace-pre-wrap wrap-break-word rounded-3xl bg-[#303030] px-5 py-2.5 text-[15px] leading-relaxed text-[#ececec] sm:max-w-[75%]">
+                <div className="max-w-[85%] whitespace-pre-wrap wrap-break-word rounded-3xl bg-[#303030] px-5 py-2.5 text-[16px] leading-relaxed text-[#ececec] sm:max-w-[75%] md:text-[15px]">
                   {msg.content}
                 </div>
                 {onEditMessage && (
@@ -94,9 +94,9 @@ export const ChatMessages = memo(function ChatMessages({
                     onClick={() => startEdit(index, msg.content)}
                     title="Edit & resend"
                     aria-label="Edit and resend message"
-                    className="flex size-7 items-center justify-center rounded-full text-[#8e8e8e] opacity-100 transition hover:bg-white/8 hover:text-white md:opacity-0 md:group-hover:opacity-100"
+                    className="flex size-8 items-center justify-center rounded-full text-[#8e8e8e] opacity-100 transition hover:bg-white/8 hover:text-white md:size-7 md:opacity-0 md:group-hover:opacity-100"
                   >
-                    <PencilIcon className="size-3.5" />
+                    <PencilIcon className="size-4 md:size-3.5" />
                   </button>
                 )}
               </>

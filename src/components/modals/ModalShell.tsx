@@ -76,17 +76,17 @@ export function ModalShell({
                 {icon}
               </div>
               <div>
-                <h2 className="text-base font-semibold text-white">{title}</h2>
+                <h2 className="text-[18px] font-semibold text-white md:text-base">{title}</h2>
                 {subtitle && (
-                  <p className="text-xs text-[#9b9b9b]">{subtitle}</p>
+                  <p className="text-[13px] text-[#9b9b9b] md:text-xs">{subtitle}</p>
                 )}
               </div>
             </div>
           ) : (
             <div>
-              <h2 className="text-lg font-semibold text-white">{title}</h2>
+              <h2 className="text-[20px] font-semibold text-white md:text-lg">{title}</h2>
               {subtitle && (
-                <p className="mt-1.5 text-sm leading-relaxed text-[#b4b4b4]">
+                <p className="mt-1.5 text-[15px] leading-relaxed text-[#b4b4b4] md:text-sm">
                   {subtitle}
                 </p>
               )}
@@ -97,9 +97,9 @@ export function ModalShell({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="flex size-8 shrink-0 items-center justify-center rounded-full text-[#b4b4b4] transition hover:bg-white/10 hover:text-white"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-[#b4b4b4] transition hover:bg-white/10 hover:text-white md:size-8"
           >
-            <CloseIcon />
+            <CloseIcon className="size-5 md:size-4" />
           </button>
         </div>
 

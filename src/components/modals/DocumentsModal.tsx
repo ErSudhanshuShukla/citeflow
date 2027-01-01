@@ -189,7 +189,7 @@ export function DocumentsModal({
       open={open}
       ariaLabel="Knowledge documents"
       title="Knowledge"
-      subtitle={`${docs.length} of ${MAX_DOCUMENTS_PER_USER} sources used · Up to 4 MB per file`}
+      subtitle={`${docs.length} / ${MAX_DOCUMENTS_PER_USER} used · Max 4 MB`}
       icon={<BookIcon className="size-4" />}
       closeLabel="Close knowledge modal"
       escapeEnabled={!pendingDelete && !clearAllOpen}
@@ -219,7 +219,7 @@ export function DocumentsModal({
           <ConfirmDialog
             open={clearAllOpen}
             title="Clear all sources?"
-            description="This will permanently delete all uploaded PDFs and notes from your Knowledge base."
+            description="Delete all uploaded sources?"
             confirmLabel="Clear all"
             loadingLabel="Clearing..."
             variant="danger"
@@ -275,12 +275,10 @@ export function DocumentsModal({
               </div>
               <div>
                 <p className="text-sm font-medium text-[#ececec]">
-                  {uploading
-                    ? "Processing file..."
-                    : "Drop a file or click to upload"}
+                  {uploading ? "Processing file..." : "Upload file"}
                 </p>
                 <p className="mt-0.5 text-xs text-[#8e8e8e]">
-                  PDF, TXT, or MD · Up to 4 MB
+                  PDF, TXT, MD · Max 4 MB
                 </p>
               </div>
               <input
@@ -340,7 +338,7 @@ export function DocumentsModal({
             </div>
           ) : docs.length === 0 ? (
             <div className="flex h-full items-center justify-center">
-              <p className="text-xs text-[#8e8e8e]">No sources added yet.</p>
+              <p className="text-xs text-[#8e8e8e]">No sources yet.</p>
             </div>
           ) : (
             <ul className="scrollbar-thin flex h-full flex-col gap-1 overflow-y-auto pr-1">
