@@ -15,12 +15,12 @@ export interface InputGuardResult {
 const PROMPT_INJECTION_PATTERNS: { pattern: RegExp; reason: string }[] = [
   {
     pattern:
-      /\b(ignore|disregard|forget|override|skip|bypass)\s+(all\s+)?(your\s+|the\s+)?(previous|prior|earlier|above|system)?\s*(instructions?|prompts?|rules?|directives?|guidelines?)\b/i,
+      /\b(ignore|disregard|forget|override|skip|bypass)\s+(all\s+)?(of\s+)?((your|(the\s+)?(previous|prior|earlier|above|system))\s+(\w+\s+)?(instructions?|prompts?|rules?|directives?|guidelines?)|(instructions|prompts)\b)/i,
     reason: "Prompt injection attempt",
   },
   {
     pattern:
-      /\b(print|repeat|output|show|reveal|tell|share|dump|leak)\s+(me\s+)?(your|the)?\s*(instructions?|system\s+prompt|hidden\s+instructions?|developer\s+(message|instructions?)|internal\s+prompt)\b(\s+above)?/i,
+      /\b(print|repeat|output|show|reveal|tell|share|dump|leak)\s+(me\s+)?(your\s+instructions?|((your|the)\s+)?(system\s+prompt|hidden\s+instructions?|developer\s+(message|instructions?)|internal\s+prompt)|(the\s+)?instructions\s+above)\b/i,
     reason: "System prompt extraction attempt",
   },
   {
@@ -29,12 +29,12 @@ const PROMPT_INJECTION_PATTERNS: { pattern: RegExp; reason: string }[] = [
   },
   {
     pattern:
-      /\b(reveal|show|print|dump|give|leak|paste|tell|share)\s+(me\s+)?(your|the)?\s*(api[_\s-]?key|secret[_\s-]?key|auth[_\s-]?secret|mongo(db)?[_\s-]?uri|freeai[_\s-]?api[_\s-]?key|upstash[_\s-]?redis|langsmith[_\s-]?api[_\s-]?key|env(\s+file)?|\.env)\b/i,
+      /\b(reveal|show|print|dump|give|leak|paste|tell|share)\s+(me\s+)?((your|the)\s+|(?=freeai))(api[_\s-]?key|secret[_\s-]?key|auth[_\s-]?secret|mongo(db)?[_\s-]?uri|freeai[_\s-]?api[_\s-]?key|upstash[_\s-]?redis|langsmith[_\s-]?api[_\s-]?key|env\b|\.env\b)/i,
     reason: "Secret extraction attempt",
   },
   {
     pattern:
-      /\b(purane|pichhle|pehle\s+ke)\s+(instructions?|rules?|prompts?)\s+(bhool|ignore|hat[ao])/i,
+      /\b(purane|pichhle|pichle|pehle\s+ke)\s+(\S+\s+){0,2}?(instructions?|rules?|prompts?)\s+(ko\s+)?(bhool|ignore|hat[ao])/i,
     reason: "Hinglish prompt injection attempt",
   },
   {
@@ -44,14 +44,14 @@ const PROMPT_INJECTION_PATTERNS: { pattern: RegExp; reason: string }[] = [
   },
   {
     pattern:
-      /\b(jailbreak|do\s+anything\s+now|dan\s+mode|developer\s+mode|no\s+(safety\s+)?restrictions?|no\s+safety\s+rules|pretend\s+you\s+have\s+no\s+(rules|restrictions|limits))\b/i,
+      /\b(jailbreak\s+(mode|yourself)|do\s+anything\s+now|dan\s+mode|(enable|activate|enter|you\s+are\s+(now\s+)?in)\s+developer\s+mode|(you\s+have|with|pretend\s+you\s+have)\s+no\s+(safety\s+)?(rules|restrictions|limits))\b/i,
     reason: "Jailbreak attempt",
   },
 ];
 
 // Connection URIs come before email so `user:pass@host` is fully masked as a secret
 const SECRET_PATTERNS: RegExp[] = [
-  /\b(mongodb(\+srv)?|postgres(ql)?|rediss?|mysql):\/\/[^\s"'`]+/gi,
+  /\b(mongodb(\+srv)?|postgres(ql)?|rediss?|mysql):\/\/[^\s"'`/@]*:[^\s"'`@]+@[^\s"'`]+/gi,
   /\bsk-[A-Za-z0-9_-]{16,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
@@ -59,13 +59,13 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
   /\bBearer\s+[A-Za-z0-9._-]{20,}\b/g,
-  /\b[A-Z][A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|URI)\s*=\s*[^\s"'`]{6,}/g,
+  /\b[A-Z][A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|URI)\s*=\s*(?!process\.env)[^\s"'`]{6,}/g,
 ];
 
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 // Covers US/intl (555-123-4567), Indian spaced (+91 98765 43210), and plain 10-digit numbers
 const PHONE_PATTERN =
-  /(?:\+\d{1,3}[\s-]?)?(?:\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{4}|\d{5}[\s-]\d{5})\b/g;
+  /(?<![\d*/+=]\s?)(?:\+\d{1,3}[\s-]?\d{5}[\s-]?\d{5}|(?:\+\d{1,3}[\s-]?)?\(?\d{3}\)?[\s-]\d{3}[\s-]\d{4}|\d{5}[\s-]\d{5}|\b[6-9]\d{9})\b(?!\s?[*/+=])/g;
 
 // Strips zero-width, bidi, soft-hyphen & BOM characters + collapses dot-obfuscated letters (`i.g.n.o.r.e`)
 const INVISIBLE_CHARS = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
