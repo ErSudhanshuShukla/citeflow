@@ -91,11 +91,12 @@ export interface RouteDecision {
 }
 
 const ROUTER_SYSTEM_INSTRUCTION = `You are CiteFlow's tool router.
-Inspect the user's latest message (using recent conversation context for follow-ups) and call ONLY the tool(s) strictly needed to answer it accurately.
+Inspect the user's latest message (using recent conversation context for follow-ups) and call the matching tool(s) whenever they would make the answer more accurate. The user does not need to ask you to use a tool.
 Rules:
 - Support English, Hinglish, typos, multi-tool requests, and follow-ups naturally:
   - After a weather question, "now for Ludhiana" -> call \`weather\` with Ludhiana.
   - After a PDF/notes/document question (e.g. "When was NCEC founded from my pdf?"), follow-ups about the same entity/topic (e.g. "Where is NCEC headquartered?") -> ALWAYS call \`search_knowledge\` again.
+- If the answer needs current data, a calculation, a URL or the user's files, ALWAYS call the tool. Never answer these from memory.
 - Whenever the user asks to search, look up, or get a summary/info from the web, DuckDuckGo, or Wikipedia (even for famous topics like "summary of YouTube from Wikipedia"), ALWAYS call \`web_search\`.
 - Only skip tools for greetings, small talk, opinions, coding help, or conceptual explanations that do NOT ask for Wikipedia/web lookup, live data, calculation, URLs, or saved files.
 - Only call \`search_knowledge\` when the user asks about their uploaded PDFs, saved notes, documents, resume, syllabus, or follows up on a topic from a previous PDF/knowledge question.
