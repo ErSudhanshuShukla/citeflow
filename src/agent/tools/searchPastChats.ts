@@ -159,7 +159,7 @@ export const searchPastChatsTool: AgentTool = {
     properties: {
       query: {
         type: "STRING",
-        description: "Keywords or topic to match against past chat titles and summaries.",
+        description: "Topic keywords in English (translate if the user wrote in Hindi or Hinglish), e.g. 'job', 'React'.",
       },
     },
   },
