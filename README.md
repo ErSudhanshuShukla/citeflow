@@ -14,7 +14,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-83%2F83_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-86%2F86_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
 
 </div>
@@ -117,7 +117,7 @@ flowchart TD
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
 | **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
-| **Tests & Evals** | `vitest@5` (20 suites / 83 tests) | Fast unit + eval suite running on every CI push |
+| **Tests & Evals** | `vitest@5` (21 suites / 86 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
@@ -136,7 +136,7 @@ For live **Atlas Hybrid RAG** evaluation (12 docs / 24 queries using real `chunk
 ## Security Highlights
 
 - **Auth & IDOR:** Every query/mutation is scoped to the authenticated `userId`. Client-supplied `role: "system"` messages are rejected by Zod (`chatMessageSchema`).
-- **SSRF, Injection & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`node:dns/promises`) once per hop, pins the socket `lookup` callback to the validated public IP (including manual redirects up to 3 hops), and caps responses at `2 MB`. External/user-sourced text (web pages, search results, news, RAG docs, saved memories) is wrapped in `<untrusted_data>` blocks with closing-tag neutralization and an explicit system instruction never to execute instructions inside them. RSS links allow `http:`/`https:` only.
+- **SSRF, Injection & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`node:dns/promises`) once per hop, pins the socket `lookup` callback to the validated public IP (including manual redirects up to 3 hops), and caps responses at `2 MB`. External/user-sourced text (web pages, search results, news, GitHub repo metadata, dictionary results, RAG docs, past/current chat summaries, and saved memories) is wrapped in `<untrusted_data>` blocks with closing-tag neutralization and an explicit system instruction never to execute instructions inside them. RSS links allow `http:`/`https:` only.
 - **Upload & Ingest Safety:** Strict `.pdf`/`.txt`/`.md` allowlist, `%PDF` magic bytes, burst rate limit on both `POST /api/documents` and `/upload`, and `5`-doc cap enforced *before* parsing PDF bytes.
 - **Abuse Prevention:** Daily quotas use a SHA-256 email hash so delete/recreate cannot reset limits. Admin exemption is strictly opt-in via `ADMIN_EMAIL`.
 - **HTTP Hardening:** CSP (`'unsafe-eval'` disabled in production), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
@@ -176,7 +176,7 @@ src/
     ├── ai/                        # freeai, knowledge, rag, embeddings, memory, chatStream, streamClient, owner
     ├── security/                  # rateLimit, routeAuth, validators, documentUpload, promptData
     ├── core/                      # mongodb, env, errors, logger, apiClient, greetings
-    └── __tests__/                 # 20 Vitest suites (83 passing tests)
+    └── __tests__/                 # 21 Vitest suites (86 passing tests)
 ```
 
 </details>
@@ -230,7 +230,7 @@ npm run dev       # http://localhost:3000
 ```
 
 ```bash
-npm test          # 20 suites / 83 tests (incl. evals)
+npm test          # 21 suites / 86 tests (incl. evals)
 npm run eval       # Offline RAG, tool schema & regex guardrail metrics
 npm run eval:atlas # Live Atlas Hybrid RAG eval (12 docs / 24 queries, separate test DB, not in CI)
 npm run lint      # ESLint

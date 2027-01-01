@@ -40,7 +40,7 @@ flowchart LR
 
 ## Parent-Child Hybrid RAG
 
-1. **Ingest (`src/lib/ai/knowledge.ts`):** `chunkParentChild()` splits documents by headings/paragraphs into parent sections (~1,200 chars) and tight child chunks (~350 chars, 60-char overlap).
+1. **Ingest (`src/lib/ai/knowledge.ts`):** `chunkParentChild()` splits documents by headings/paragraphs into parent sections (~1,200 chars) and tight child chunks (~350 chars, 60-char overlap). After inserting `KnowledgeDoc`, a deterministic `(createdAt, _id)` top-5 check prevents concurrent uploads from exceeding the 5-document cap. If `insertMany` fails, rollback deletes both the `KnowledgeDoc` and all `KnowledgeChunk` records for that `docId`.
 2. **Embed:** `embedDocuments()` batches child chunks (50/request) via Gemini REST API (`gemini-embedding-001`, 768 dims).
 3. **Retrieve (`search_knowledge`):**
    - Atlas `$vectorSearch` (`knowledge_vector_index`, cosine, filtered by `userId`, `MIN_VECTOR_SCORE = 0.62`). If `embedQuery()` or `$vectorSearch` fails, retrieval logs a warning and returns **BM25-only** results.

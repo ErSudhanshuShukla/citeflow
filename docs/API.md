@@ -29,8 +29,8 @@ All API routes are implemented as Next.js App Router Route Handlers under `src/a
 | Method | Endpoint | Auth | Body / Query | Description |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/documents` | Required | — | Returns up to `30` document metadata entries (no vectors over the wire). |
-| `POST` | `/api/documents` | Required | `{ title, content }` (`20–100k` chars) | Rate-limited (`assertRateLimit`), checks `5`-doc cap, chunks, embeds via Gemini, stores in `KnowledgeChunk` (`201`). |
-| `POST` | `/api/documents/upload` | Required | `multipart/form-data` (`file`, optional `title`) | Rate-limited, `.pdf`/`.txt`/`.md`, `4 MB` max, `%PDF` magic-byte check, extracts text via `unpdf`, caps at `100,000` chars and returns `{ document, truncated, pageCount? }` (the UI notifies the user when `truncated` is `true`), chunks & embeds (`201`). |
+| `POST` | `/api/documents` | Required | `{ title, content }` (`20–100k` chars) | Rate-limited (`assertRateLimit`), enforces `5`-doc cap (race-safe under concurrent uploads), chunks, embeds via Gemini, stores in `KnowledgeChunk` with full doc+chunk rollback on failure (`201`). |
+| `POST` | `/api/documents/upload` | Required | `multipart/form-data` (`file`, optional `title`) | Rate-limited, `.pdf`/`.txt`/`.md`, `4 MB` max, `%PDF` magic-byte check, extracts text via `unpdf`, caps at `100,000` chars and returns `{ document, truncated, pageCount? }` (the UI notifies the user when `truncated` is `true`), enforces race-safe `5`-doc cap, chunks & embeds (`201`). |
 | `DELETE` | `/api/documents` | Required | `?all=true` | Deletes all owned `KnowledgeDoc` and `KnowledgeChunk` records. |
 | `DELETE` | `/api/documents/[id]` | Required | — | Deletes vectors first (`KnowledgeChunk.deleteMany`), then `KnowledgeDoc.deleteOne`. |
 
