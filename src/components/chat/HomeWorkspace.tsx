@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/Skeletons";
 import {
   EmptyChatScreen,
+  OfflineScreen,
   SignedOutScreen,
 } from "@/components/chat/WelcomeScreen";
 import { useChatWorkspace } from "@/hooks/useChatWorkspace";
@@ -36,6 +37,41 @@ import {
   type TimeBucket,
 } from "@/lib/core/greetings";
 import type { ChatSummary } from "@/types/chat";
+
+function TopLayerToast({ message }: { message: string }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    try {
+      // Promote into the browser top layer so toast stays sharp above open native `<dialog>` backdrops
+      el.showPopover?.();
+    } catch {
+      // Fallback: fixed positioning still displays outside modal contexts
+    }
+    return () => {
+      try {
+        el.hidePopover?.();
+      } catch {
+        // Already hidden/unmounted
+      }
+    };
+  }, [message]);
+
+  return (
+    <div
+      ref={ref}
+      popover="manual"
+      role="status"
+      aria-live="polite"
+      className="animate-dialog-in fixed top-5 left-1/2 z-60 m-0 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/30 bg-[#1f2924] px-4 py-2.5 text-xs font-medium text-emerald-200 shadow-2xl shadow-black/60 sm:text-[13px]"
+    >
+      <CheckIcon className="size-4 text-emerald-400" />
+      <span>{message}</span>
+    </div>
+  );
+}
 
 function subscribeOnline(onStoreChange: () => void) {
   window.addEventListener("online", onStoreChange);
@@ -371,9 +407,17 @@ export function HomeWorkspace() {
         />
 
         {isWorkspacePending ? (
-          <WorkspaceSkeleton />
+          isOffline ? (
+            <OfflineScreen />
+          ) : (
+            <WorkspaceSkeleton />
+          )
         ) : !isSignedIn ? (
-          <SignedOutScreen />
+          isOffline ? (
+            <OfflineScreen />
+          ) : (
+            <SignedOutScreen />
+          )
         ) : chat.loadingChat ? (
           <ConversationSkeleton />
         ) : isEmpty ? (
@@ -458,9 +502,6 @@ export function HomeWorkspace() {
               )}
 
               {composer}
-              <p className="mt-2 hidden text-center text-[11px] text-[#8e8e8e] md:block">
-                CiteFlow can make mistakes. Check important info.
-              </p>
             </footer>
           </>
         )}
@@ -501,17 +542,8 @@ export function HomeWorkspace() {
         onStartLogout={() => setLoggingOut(true)}
         onToast={showToast}
       />
-      {/* Subtle floating toast feedback */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="animate-dialog-in fixed top-5 left-1/2 z-60 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/30 bg-[#1f2924] px-4 py-2.5 text-xs font-medium text-emerald-200 shadow-2xl shadow-black/60 sm:text-[13px]"
-        >
-          <CheckIcon className="size-4 text-emerald-400" />
-          <span>{toast}</span>
-        </div>
-      )}
+      {/* Floating toast rendered in the top layer above native `<dialog>` modals */}
+      {toast && <TopLayerToast key={toast} message={toast} />}
     </div>
   );
 }

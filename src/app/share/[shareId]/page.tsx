@@ -135,7 +135,7 @@ async function SharedChatContent({
 
       {/* Fixed footer matching main workspace safe-area spacing */}
       <footer className="shrink-0 border-t border-white/6 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 text-center text-[11px] text-[#8e8e8e]">
-        This is a read-only shared chat from CiteFlow.{" "}
+        CiteFlow is AI and can make mistakes. Read-only shared chat.{" "}
         <Link
           href="/"
           className="text-[#d4d4d4] underline underline-offset-2 transition hover:text-white"
@@ -161,6 +161,9 @@ export default function SharedChatPage({ params }: SharedPageProps) {
             </div>
           </header>
           <ConversationSkeleton />
+          <footer className="shrink-0 border-t border-white/6 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
+            <div className="mx-auto h-3.5 w-64 max-w-full animate-pulse rounded bg-white/5" />
+          </footer>
         </div>
       }
     >

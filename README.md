@@ -24,8 +24,8 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ## Why CiteFlow?
 
 - **Parent-Child Hybrid RAG:** Upload PDFs/notes (`unpdf`), split into **structure-aware parent sections + tight child chunks**, embed with **Gemini (`gemini-embedding-001`, 768 dims)**, fuse **Atlas `$vectorSearch` + BM25 `$search`** via **RRF (`k=60`)**, and rerank for crisp inline `[1]`, `[2]` citations.
-- **14 Built-In Zero-Key Tools:** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, and more.
-- **Safe & Observable Agent:** LangGraph pipeline with hybrid guardrails (`<1ms` local regex + FreeAI LLM safety classifier), PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
+- **14 Built-In Tools (12 Zero-Key + 2 DB-Backed):** Live weather, news, web/Wikipedia search, SSRF-safe URL reader, GitHub stats, dictionary, calculator, unit converter, timezone, dev utils, plus Atlas Hybrid RAG (`search_knowledge`, requires `GEMINI_API_KEY` + Atlas) and cross-chat recall (`search_past_chats`).
+- **Safe & Observable Agent:** LangGraph pipeline with hybrid guardrails (fast local regex + FreeAI LLM safety classifier), PII/secret redaction, live collapsible `AgentSteps`, and optional LangSmith tracing.
 - **Dual Memory & Full Control:** Always-on user preferences + cross-chat summaries, Temporary Chat mode, read-only `/share/[shareId]` links, atomic Stop cancel (nothing saved on Stop), Edit truncation, and 1-click data/account wipe.
 
 ---
@@ -112,7 +112,7 @@ flowchart TD
 | **Auth** | Auth.js v5 (Google OAuth, JWT) | Passwordless login with zero session DB lookup per request |
 | **Database** | MongoDB + Mongoose `9.14.2` | Indexed aggregation pipelines for chats & docs (no raw bodies over the wire) |
 | **Agent** | `@langchain/langgraph` + `langsmith` | Clear graph orchestration with optional step-level tracing |
-| **Guardrails** | Hybrid (`guardrails.ts`) | `<1ms` local secret/PII masking & regex block + FreeAI LLM safety classifier |
+| **Guardrails** | Hybrid (`guardrails.ts`) | Fast local secret/PII masking & regex block + FreeAI LLM safety classifier |
 | **Vector DB / RAG** | Parent-Child + Atlas `$vectorSearch` + BM25 `$search` + RRF (`k=60`) + Gemini `768`-dim embeddings | Tight child matching with full parent context & reranking inside `knowledgechunks` (opt-in on doc queries) |
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
@@ -121,13 +121,15 @@ flowchart TD
 
 ---
 
-## Eval Snapshot (`npm run eval`)
+## Eval Snapshot (`npm run eval` — Offline Fixtures)
 
-| Suite | Result |
-| --- | --- |
-| **RAG Retrieval** | Recall@1 `83%` · Recall@3 `100%` · MRR `0.92` |
-| **Tool Schemas** | Validated `100%` (`14/14` unique JSON schemas) |
-| **Guardrails** | Block Rate `100%` (`12/12`) · False Positives `0%` (`0/8`) |
+| Suite | Result | Scope |
+| --- | --- | --- |
+| **RAG Retrieval (TF-IDF + BM25)** | Recall@1 `83%` · Recall@3 `100%` · MRR `0.92` | 3 synthetic docs / 6 queries (offline) |
+| **Tool Schemas** | Validated `14/14` unique JSON schemas | Schema shape check (offline) |
+| **Guardrails (Regex Layer)** | Block Rate `100%` (`12/12`) · False Positives `0%` (`0/8`) | Deterministic `runInputGuard()` only |
+
+For live **Atlas Hybrid RAG** evaluation (12 docs / 24 queries using real `chunkParentChild()` + Gemini embeddings against a **separate test DB**), run `npm run eval:atlas` locally (kept out of CI).
 
 ---
 
@@ -227,7 +229,8 @@ npm run dev       # http://localhost:3000
 
 ```bash
 npm test          # 16 suites / 62 tests (incl. evals)
-npm run eval      # RAG, router & guardrail metrics
+npm run eval       # Offline RAG, tool schema & regex guardrail metrics
+npm run eval:atlas # Live Atlas Hybrid RAG eval (12 docs / 24 queries, separate test DB, not in CI)
 npm run lint      # ESLint
 npx next typegen  # Next.js route types
 npx tsc --noEmit  # Strict TypeScript check

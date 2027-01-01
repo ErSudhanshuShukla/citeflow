@@ -5,17 +5,17 @@ export function WorkspaceSkeleton() {
       aria-label="Loading workspace"
       className="flex flex-1 flex-col justify-end px-4 pb-[max(0.875rem,env(safe-area-inset-bottom))] md:items-center md:justify-center md:pb-10"
     >
-      <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-2 md:mb-6 md:flex-none md:px-0">
-        <div className="h-7 w-52 max-w-full animate-pulse rounded-xl bg-white/8 md:h-8 md:w-60" />
-        <div className="h-4 w-40 max-w-full animate-pulse rounded-lg bg-white/5 md:w-44" />
+      <div className="flex flex-col items-center justify-end gap-2.5 px-2 pb-10 md:mb-6 md:flex-none md:justify-center md:px-0 md:pb-0">
+        <div className="h-8 w-56 max-w-full animate-pulse rounded-xl bg-white/8 md:w-60" />
+        <div className="h-4.5 w-44 max-w-full animate-pulse rounded-lg bg-white/5 md:h-4" />
       </div>
 
       {/* Matches mobile prompt rows sitting directly above the composer */}
-      <div className="mb-5 flex flex-col gap-3 md:hidden">
+      <div className="mb-6 flex flex-col gap-3.5 md:hidden">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="flex items-center gap-3 px-1 py-1">
-            <div className="size-4.5 shrink-0 animate-pulse rounded-full bg-white/6" />
-            <div className="h-4 w-48 animate-pulse rounded-lg bg-white/6" />
+          <div key={index} className="flex items-center gap-3.5 px-1 py-1">
+            <div className="size-5 shrink-0 animate-pulse rounded-full bg-white/6" />
+            <div className="h-4.5 w-52 animate-pulse rounded-lg bg-white/6" />
           </div>
         ))}
       </div>
@@ -29,6 +29,7 @@ export function WorkspaceSkeleton() {
             <div className="size-8 animate-pulse rounded-full bg-white/10" />
           </div>
         </div>
+        <div className="mx-auto mt-2 h-3.5 w-52 animate-pulse rounded bg-white/5" />
       </div>
 
       <div className="mt-4 hidden gap-2 md:flex">

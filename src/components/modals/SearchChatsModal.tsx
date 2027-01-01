@@ -55,7 +55,7 @@ export function SearchChatsModal({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
-      className="animate-fade-in fixed inset-0 z-50 m-0 flex h-dvh w-screen max-w-none items-start justify-center bg-transparent px-3 pt-[12vh] backdrop:bg-black/70 backdrop:backdrop-blur-xs sm:px-4"
+      className="animate-fade-in fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-start justify-center bg-transparent px-3 pt-[12vh] backdrop:bg-black/70 backdrop:backdrop-blur-xs sm:px-4"
     >
       <div
         className="animate-dialog-in flex max-h-[72dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#2f2f2f] text-white shadow-2xl"

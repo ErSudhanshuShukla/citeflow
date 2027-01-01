@@ -371,16 +371,17 @@ export function DocumentsModal({
           )}
         </div>
 
-        {/* Fixed-height footer keeps modal stable when adding/removing sources or showing errors */}
-        <div className="mt-3 flex h-7 items-center justify-between gap-2">
-          <p className="truncate text-xs text-red-300">{error ?? ""}</p>
+        {/* Stable-height footer matching SharedLinksModal revoke button design */}
+        <div className="mt-4 flex min-h-10 items-center justify-between gap-3 pb-[env(safe-area-inset-bottom)] sm:pb-0">
+          <p className="min-w-0 truncate text-xs text-red-300">{error ?? ""}</p>
           {docs.length > 0 && (
             <button
               type="button"
+              disabled={clearingAll}
               onClick={() => setClearAllOpen(true)}
-              className="shrink-0 rounded-full px-3 py-1 text-xs font-medium text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
+              className="shrink-0 rounded-full border border-red-500/25 bg-red-500/12 px-5 py-2 text-sm font-medium text-red-300 transition hover:bg-red-500/20 hover:text-red-200 disabled:opacity-50"
             >
-              Clear all
+              {clearingAll ? "Clearing..." : "Clear all"}
             </button>
           )}
         </div>

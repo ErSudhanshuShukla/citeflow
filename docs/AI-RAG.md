@@ -26,7 +26,7 @@ flowchart LR
 
 - All nodes and tools are wrapped with LangSmith `traceable()` (active when `LANGSMITH_TRACING=true`).
 - Router receives the last `6` messages (500 chars each) + up to `5` saved Knowledge doc titles, using `reasoning: { max_tokens: 200 }`, `maxTokens: 512`, `timeoutMs: 12_000` so multi-turn follow-ups (weather & PDF) resolve reliably and quickly.
-- Fast utility calls (`guardrails.ts`, `memory.ts`, `refreshChatSummary`) use `reasoning_effort: "none"` (plus `response_format: { type: "json_object" }` on guardrails), cutting latency ~8x and eliminating reasoning truncation.
+- Fast utility calls (`guardrails.ts`, `memory.ts`, `refreshChatSummary`) use `reasoning_effort: "none"` (plus `response_format: { type: "json_object" }` on guardrails) to avoid reasoning-token truncation (observed `9.1s → 1.09s` in a local probe against `nemotron-3.5-lightning-free`).
 - Background `refreshChatSummary` and `refreshUserMemories` are scheduled via Next.js 16 **`after()`** (0ms added to stream latency, runs after response closes within the function's max duration).
 - Main system prompt derives its capability list dynamically from `TOOL_REGISTRY` (single source of truth).
 - Long chats (`> 30` messages) inject the rolling `Chat.summary` alongside the latest `30` raw messages.
@@ -49,8 +49,10 @@ flowchart LR
    - Deduplicates by `parentIndex` and injects rich `parentText` with numbered `[1]`, `[2]` citations.
 4. **Corrective RAG Retry:** If `search_knowledge` returns 0 matches on first pass, `grade_knowledge` strips filler words and retries once.
 
-## Latest Eval Results (`npm run eval`)
+## Eval Results (`npm run eval` — Offline Fixtures)
 
-- **RAG Retrieval:** Recall@1 `83%` · Recall@3 `100%` · MRR `0.92`
+- **RAG Retrieval (local hybrid helper):** Recall@1 `83%` · Recall@3 `100%` · MRR `0.92` (3 synthetic docs / 6 queries)
 - **Tool Schemas:** `14/14` unique JSON schemas validated
-- **Guardrails:** Block Rate `100%` (`12/12`) · False Positives `0%` (`0/8`)
+- **Guardrails (deterministic regex layer):** Block Rate `100%` (`12/12`) · False Positives `0%` (`0/8`)
+
+For live Atlas + Gemini evaluation (12 docs / 24 queries against a separate `citeflow_eval` DB), run `npm run eval:atlas` manually (excluded from CI).

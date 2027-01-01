@@ -81,7 +81,7 @@ export function ChatComposer({
           onKeyDown={onKeyDown}
           placeholder={temporaryMode ? "Temporary message" : "Ask CiteFlow"}
           disabled={loading || disabled}
-          className="max-h-45 min-h-7 w-full resize-none bg-transparent py-1 text-[15px] leading-6 text-[#ececec] placeholder-[#9b9b9b] focus:outline-hidden disabled:opacity-50"
+          className="max-h-45 min-h-7 w-full resize-none bg-transparent py-1 text-[16px] leading-6 text-[#ececec] placeholder-[#9b9b9b] focus:outline-hidden disabled:opacity-50 md:text-[15px]"
         />
 
         <div className="flex items-center justify-between gap-2">
@@ -237,6 +237,9 @@ export function ChatComposer({
           </div>
         </div>
       </div>
+      <p className="mt-2 text-center text-[11px] text-[#7a7a7a]">
+        CiteFlow is AI and can make mistakes.
+      </p>
     </form>
   );
 }

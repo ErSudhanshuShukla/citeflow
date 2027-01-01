@@ -63,10 +63,10 @@ export function ModalShell({
       onClick={(e) => {
         if (e.target === dialogRef.current) onClose();
       }}
-      className="animate-fade-in fixed inset-0 z-50 m-0 flex h-dvh w-screen max-w-none items-end justify-center bg-transparent p-0 backdrop:bg-black/75 backdrop:backdrop-blur-xs sm:items-center sm:p-4"
+      className="animate-fade-in fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center bg-transparent p-0 backdrop:bg-black/75 backdrop:backdrop-blur-xs sm:items-center sm:p-4"
     >
       <div
-        className={`animate-sheet-in flex ${maxHeightClass} w-full flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-[#171717] p-5 text-white shadow-2xl will-change-[transform,opacity] ${maxWidthClass} sm:rounded-2xl sm:p-6`}
+        className={`animate-sheet-in flex ${maxHeightClass} w-full flex-col overflow-hidden rounded-t-3xl border-x border-t border-white/10 bg-[#171717] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white shadow-2xl will-change-[transform,opacity] ${maxWidthClass} sm:rounded-2xl sm:border sm:p-6`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">

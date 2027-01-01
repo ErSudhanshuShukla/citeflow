@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "eval": "vitest run src/lib/__tests__/evals.test.ts"
+    "eval": "vitest run src/lib/__tests__/evals.test.ts",
+    "eval:atlas": "vitest run --config vitest.atlas.config.mts"
   },
   "dependencies": {
     "@langchain/langgraph": "^1.8.2",

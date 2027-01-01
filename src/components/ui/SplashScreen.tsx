@@ -38,16 +38,16 @@ export function SplashScreen() {
         fading ? "pointer-events-none opacity-0" : "opacity-100"
       }`}
     >
-      <div className="flex flex-col items-center gap-4">
-        <div className="animate-dialog-in flex size-16 items-center justify-center rounded-2xl bg-white/6 ring-1 ring-white/10">
-          <CiteFlowLogo className="size-9 text-white" />
+      <div className="flex flex-col items-center gap-5">
+        <div className="animate-dialog-in flex size-22 items-center justify-center rounded-3xl bg-white/6 ring-1 ring-white/10">
+          <CiteFlowLogo className="size-12 text-white" />
         </div>
-        <div className="flex flex-col items-center gap-1.5">
-          <span className="text-xl font-semibold tracking-tight text-white">
+        <div className="flex flex-col items-center gap-2.5">
+          <span className="text-2xl font-semibold tracking-tight text-white">
             CiteFlow
           </span>
-          <div className="h-0.5 w-16 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full w-1/2 animate-pulse rounded-full bg-white/70" />
+          <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full w-1/2 animate-pulse rounded-full bg-white/75" />
           </div>
         </div>
       </div>

@@ -52,17 +52,17 @@ export function ConfirmDialog({
       onClick={(e) => {
         if (e.target === dialogRef.current && !loading) onCancel();
       }}
-      className="animate-fade-in fixed inset-0 z-50 m-0 flex h-dvh w-screen max-w-none items-end justify-center bg-transparent p-0 backdrop:bg-black/70 backdrop:backdrop-blur-xs sm:items-center sm:p-4"
+      className="animate-fade-in fixed inset-0 z-50 m-0 flex h-full max-h-none w-full max-w-none items-end justify-center bg-transparent p-0 backdrop:bg-black/70 backdrop:backdrop-blur-xs sm:items-center sm:p-4"
     >
       <div
-        className="animate-sheet-in w-full overflow-hidden rounded-t-3xl border border-white/10 bg-[#2f2f2f] p-5 text-white shadow-2xl sm:max-w-sm sm:rounded-2xl"
+        className="animate-sheet-in w-full overflow-hidden rounded-t-3xl border-x border-t border-white/10 bg-[#2f2f2f] p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white shadow-2xl sm:max-w-sm sm:rounded-2xl sm:border sm:pb-5"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-base font-semibold text-white">{title}</h2>
         <div className="mt-2 text-sm leading-relaxed text-[#b4b4b4]">
           {description}
         </div>
-        <div className="mt-5 flex items-center justify-end gap-2 pb-[env(safe-area-inset-bottom)] sm:pb-0">
+        <div className="mt-5 flex items-center justify-end gap-2">
           <button
             type="button"
             disabled={loading}
