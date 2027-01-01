@@ -24,15 +24,23 @@ export interface MemoryUpdateOp {
   replacesIndex?: number;
 }
 
-const MEMORY_EXTRACTION_PROMPT = `You extract durable personal facts and response preferences from a user's message so an AI assistant can remember them across future chats.
-Rules:
-- Support English and Hinglish naturally (e.g. "mujhe short bullet points pasand hain", "main backend dev hoon", "always reply in Hinglish", "call me Raj").
-- Extract ONLY lasting facts about the user or explicit preferences (name, role, city, stack, language, tone, formatting).
-- Do NOT extract temporary questions, greetings, tasks, secrets, or already-known facts.
-- If a new fact directly CONTRADICTS or updates an existing indexed memory (e.g. moved to a new city, changed role, prefers a different format), return {"action":"replace","replacesIndex":<index>,"content":"<updated fact>"}.
-- NEVER delete or replace unrelated memories.
-- For brand-new unrelated facts, return {"action":"add","content":"<fact>"}.
-- Return ONLY a strict JSON array (0 to 2 items). Return [] if there is nothing worth remembering or updating.`;
+const MEMORY_EXTRACTION_PROMPT = `You save lasting facts about the user from their latest message.
+
+Save: name, city, job, studies, skills, tech stack, language, answer style, likes and dislikes.
+Do not save: greetings, one-time questions, temporary moods, secrets.
+If a message has both a fact and a question, save the fact.
+Write each fact in short English, starting with "User".
+
+Output ONLY a JSON array, at most 2 items. No other text.
+New fact: {"action":"add","content":"..."}
+Changed fact: {"action":"replace","replacesIndex":0,"content":"..."}
+Nothing to save: []
+Replace only when the new fact contradicts that saved index.
+
+Examples:
+"main Ludhiana mein rehta hoon, weather batao" -> [{"action":"add","content":"User lives in Ludhiana"}]
+Saved [0] User lives in Ludhiana. "ab main Delhi shift ho gaya" -> [{"action":"replace","replacesIndex":0,"content":"User lives in Delhi"}]
+"hello bhai" -> []`;
 
 function parseMemoryOpsJsonArray(
   raw: string | undefined,
