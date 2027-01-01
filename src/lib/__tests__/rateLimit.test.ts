@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   BURST_MAX_REQUESTS,
   DAILY_MESSAGE_LIMIT,
@@ -58,5 +58,27 @@ describe("rateLimit & daily quota (local fallback)", () => {
 
     if (prev === undefined) delete process.env.ADMIN_EMAIL;
     else process.env.ADMIN_EMAIL = prev;
+  });
+
+  it("warns in production when Upstash Redis env vars are missing", async () => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+    vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+
+    const loggerMod = await import("@/lib/core/logger");
+    const warnSpy = vi
+      .spyOn(loggerMod.logger, "warn")
+      .mockImplementation(() => loggerMod.logger);
+
+    const rateLimitMod = await import("@/lib/security/rateLimit");
+    await rateLimitMod.assertRateLimit("prod-missing-upstash-user");
+
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.stringContaining("UPSTASH_REDIS_REST_URL")
+    );
+
+    warnSpy.mockRestore();
+    vi.unstubAllEnvs();
   });
 });

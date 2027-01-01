@@ -14,7 +14,7 @@ Built with **Next.js 16**, **React 19**, **MongoDB**, **LangGraph**, **LangSmith
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose_9-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-62%2F62_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-83%2F83_passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![License](https://img.shields.io/badge/License-All_Rights_Reserved-6B7280?style=flat-square)
 
 </div>
@@ -82,7 +82,7 @@ flowchart TD
 ### Agentic Workflow & Live Trace
 - **Stateful LangGraph pipeline:** `input_guard → router → execute_tools → grade_knowledge → prepare_prompt`.
 - **Collapsible `AgentSteps`:** Streams real step labels, timings, tool reasons, prepared context details, and active model — collapses neatly when done.
-- **Native LLM tool calling:** `src/agent/router.ts` sends `TOOL_REGISTRY` JSON schemas directly to **FreeAI** (`tool_choice: "auto"`, `reasoning: { max_tokens: 200 }`), so the model picks `0`, `1`, or multiple tools with structured arguments using recent conversation history and saved document titles. Gemini (`gemini-embedding-001`) is used strictly for document chunk embeddings.
+- **Native LLM tool calling:** `src/agent/router.ts` sends `TOOL_REGISTRY` JSON schemas directly to **FreeAI** (`tool_choice: "auto"`, `reasoning: { max_tokens: 200 }`), with up to 2 fallback retries across `FREEAI_MODELS` on `429/502/503/504` or timeout (optional `FREEAI_ROUTER_MODEL` override). It receives recent conversation history, saved document titles, and (outside Temporary Chat) saved user memories so references like "my city" resolve naturally. Gemini (`gemini-embedding-001`) is used strictly for document chunk embeddings.
 
 ### 14 Single-File Tools (`src/agent/tools/`)
 
@@ -93,8 +93,8 @@ flowchart TD
 | **Memory & RAG** | `searchKnowledge` (Atlas `$vectorSearch` + Gemini embeddings), `searchPastChats` (cross-chat retrieval) |
 
 ### Dual Memory
-1. **Persistent Memory (`User.memories[]`):** Extracted in the background via Next.js 16 `after()` using FreeAI (`reasoning_effort: "none"`) from natural English & Hinglish preferences (*"My name is Sudhanshu"*, *"mujhe short bullets pasand hain"*). Managed in the **Memory** modal (`20` items, `200` chars each).
-2. **Cross-Chat & Long-Chat Summaries (`Chat.summary`):** Refreshes a concise 2–3 bullet AI summary after each completed reply via `after()`. Used both for `search_past_chats` (latest 15 summaries) and as a rolling summary for current chats exceeding `30` messages.
+1. **Persistent Memory (`User.memories[]`):** Extracted in the background via Next.js 16 `after()` using FreeAI (`reasoning_effort: "none"`) from natural English & Hinglish preferences (*"My name is Sudhanshu"*, *"mujhe short bullets pasand hain"*). Contradicting facts replace only the matching indexed memory in place without deleting unrelated memories. Managed in the **Memory** modal (`20` items, `200` chars each, with a UI notice when full).
+2. **Cross-Chat & Long-Chat Summaries (`Chat.summary`):** Refreshes a concise 2–3 bullet AI summary after each completed reply via `after()` (rebuilt from kept messages whenever an earlier message is edited). Used both for `search_past_chats` (queries up to `50` summarized chats, ranked by keyword relevance over `title` and `summary`, top `8` returned) and as a rolling summary for current chats exceeding `30` messages.
 
 ### Chat Experience, Sharing & Data Control
 - **Chat Controls:** Pin/Unpin, Rename, Delete, `Newest / Oldest / A–Z` sort, `Ctrl+K` search, **Temporary Chat**, **Edit & resend**, **Stop** (rolls back DB turn & restores composer), clickable citation pills, scroll-to-bottom button, and offline/limit banner.
@@ -117,7 +117,7 @@ flowchart TD
 | **PDF Upload** | `unpdf` | Serverless PDF parsing with `%PDF` magic bytes & 4 MB cap |
 | **Quotas** | Upstash Redis (+ local fallback) | `8/min` burst & `25/day` UTC quota hashed by email SHA-256 |
 | **Validation** | `zod` + `AppError` + `winston` | Strict payload checks, safe JSON errors, structured logs |
-| **Tests & Evals** | `vitest@5` (16 suites / 62 tests) | Fast unit + eval suite running on every CI push |
+| **Tests & Evals** | `vitest@5` (20 suites / 83 tests) | Fast unit + eval suite running on every CI push |
 
 ---
 
@@ -136,7 +136,7 @@ For live **Atlas Hybrid RAG** evaluation (12 docs / 24 queries using real `chunk
 ## Security Highlights
 
 - **Auth & IDOR:** Every query/mutation is scoped to the authenticated `userId`. Client-supplied `role: "system"` messages are rejected by Zod (`chatMessageSchema`).
-- **SSRF & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`node:dns/promises`) to block private/reserved IPs before fetch & redirects, and caps responses at `2 MB`. RSS links allow `http:`/`https:` only.
+- **SSRF, Injection & Feed Safety:** `web_fetch` validates URLs, resolves DNS (`node:dns/promises`) once per hop, pins the socket `lookup` callback to the validated public IP (including manual redirects up to 3 hops), and caps responses at `2 MB`. External/user-sourced text (web pages, search results, news, RAG docs, saved memories) is wrapped in `<untrusted_data>` blocks with closing-tag neutralization and an explicit system instruction never to execute instructions inside them. RSS links allow `http:`/`https:` only.
 - **Upload & Ingest Safety:** Strict `.pdf`/`.txt`/`.md` allowlist, `%PDF` magic bytes, burst rate limit on both `POST /api/documents` and `/upload`, and `5`-doc cap enforced *before* parsing PDF bytes.
 - **Abuse Prevention:** Daily quotas use a SHA-256 email hash so delete/recreate cannot reset limits. Admin exemption is strictly opt-in via `ADMIN_EMAIL`.
 - **HTTP Hardening:** CSP (`'unsafe-eval'` disabled in production), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
@@ -151,8 +151,9 @@ See [SECURITY.md](SECURITY.md) for the full policy, and [docs/](docs/) for detai
 ```text
 src/
 ├── auth.ts                        # Auth.js v5 (Google OAuth + JWT)
-├── agent/                         # LangGraph pipeline, LLM router, guardrails, helpers & 14 tools
+├── agent/                         # LangGraph pipeline, prompts, LLM router, guardrails, helpers & 14 tools
 │   ├── graph.ts
+│   ├── prompts.ts
 │   ├── router.ts
 │   ├── guardrails.ts
 │   ├── helpers/                   # calculator, utility, web helpers
@@ -163,19 +164,19 @@ src/
 │   ├── share/[shareId]/page.tsx   # Public read-only chat (PPR)
 │   └── api/                       # auth, chat, chats, documents, usage, user, health
 ├── components/
-│   ├── chat/                      # HomeWorkspace, ChatHeader, ChatMessages, ChatComposer, AgentSteps, MarkdownMessage, WelcomeScreen
+│   ├── chat/                      # HomeWorkspace, ConversationPane, ChatHeader, ChatMessages, ChatComposer, AgentSteps, MarkdownMessage, WelcomeScreen
 │   ├── sidebar/                   # Sidebar, SidebarRail, SidebarChatList
 │   ├── modals/                    # ModalShell, ConfirmDialog, HomeDialogs, Documents, Memory, Search, SharedLinks
 │   ├── auth/                      # AuthButton
-│   └── ui/                        # CiteFlowLogo, SplashScreen, Skeletons, Providers, icons
-├── hooks/                         # useChatWorkspace, useToast, useDialogBehavior
+│   └── ui/                        # CiteFlowLogo, SplashScreen, TopLayerToast, Skeletons, Providers, icons
+├── hooks/                         # useChatWorkspace, useChatHistory, useToast, useDialogBehavior
 ├── models/                        # User, Chat, Document, KnowledgeChunk
 ├── types/                         # chat.ts, next-auth.d.ts
 └── lib/
     ├── ai/                        # freeai, knowledge, rag, embeddings, memory, chatStream, streamClient, owner
-    ├── security/                  # rateLimit, routeAuth, validators, documentUpload
+    ├── security/                  # rateLimit, routeAuth, validators, documentUpload, promptData
     ├── core/                      # mongodb, env, errors, logger, apiClient, greetings
-    └── __tests__/                 # 16 Vitest suites (62 passing tests)
+    └── __tests__/                 # 20 Vitest suites (83 passing tests)
 ```
 
 </details>
@@ -197,6 +198,7 @@ Copy `.env.example` to `.env.local` (never commit `.env.local`):
 | `FREEAI_API_KEY` | Yes | OpenAI-compatible API key |
 | `FREEAI_BASE_URL` | Yes | API base URL |
 | `FREEAI_MODEL` | No | Default model (`auto/chat:free`) |
+| `FREEAI_ROUTER_MODEL` | No | Optional preferred model for the LLM tool router (falls back across `FREEAI_MODELS`) |
 | `ADMIN_EMAIL` | No | Comma-separated exempt email(s) |
 | `UPSTASH_REDIS_REST_URL` | Prod | Upstash Redis URL |
 | `UPSTASH_REDIS_REST_TOKEN` | Prod | Upstash Redis token |
@@ -228,7 +230,7 @@ npm run dev       # http://localhost:3000
 ```
 
 ```bash
-npm test          # 16 suites / 62 tests (incl. evals)
+npm test          # 20 suites / 83 tests (incl. evals)
 npm run eval       # Offline RAG, tool schema & regex guardrail metrics
 npm run eval:atlas # Live Atlas Hybrid RAG eval (12 docs / 24 queries, separate test DB, not in CI)
 npm run lint      # ESLint

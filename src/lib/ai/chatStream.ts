@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
 import {
   MAX_MEMORIES_PER_USER,
-  extractMemoriesWithLLM,
+  applyMemoryOps,
+  extractMemoryOpsWithLLM,
 } from "@/lib/ai/memory";
 import { freeAiChatCompletion } from "@/lib/ai/freeai";
 import { connectDB } from "@/lib/core/mongodb";
@@ -33,24 +34,44 @@ export function replaceMessagesFromIndex(
   return [...existing.slice(0, safeIndex), latestMessage];
 }
 
-async function refreshChatSummary(chatId: string, userId: string): Promise<void> {
-  const chat = await Chat.findOne({ _id: chatId, userId })
-    .select("summary messages")
-    .lean();
-  if (!chat || chat.messages.length < 2) return;
-
-  const recent = chat.messages
+export function buildSummaryPromptInput(
+  messages: ChatMessage[],
+  previousSummary?: string | null,
+  rebuild = false
+): string {
+  const windowSize = rebuild ? 24 : 8;
+  const recent = messages
     .filter((m) => m.role === "user" || m.role === "assistant")
-    .slice(-8)
+    .slice(-windowSize)
     .map(
       (m) =>
         `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 400)}`
     )
     .join("\n");
 
-  const previous = chat.summary?.trim()
-    ? `Previous summary:\n${chat.summary.trim()}\n\n`
-    : "";
+  const previous =
+    !rebuild && previousSummary?.trim()
+      ? `Previous summary:\n${previousSummary.trim()}\n\n`
+      : "";
+
+  return `${previous}Recent messages:\n${recent}`;
+}
+
+async function refreshChatSummary(
+  chatId: string,
+  userId: string,
+  { rebuild = false }: { rebuild?: boolean } = {}
+): Promise<void> {
+  const chat = await Chat.findOne({ _id: chatId, userId })
+    .select("summary messages")
+    .lean();
+  if (!chat || chat.messages.length < 2) return;
+
+  const promptInput = buildSummaryPromptInput(
+    chat.messages,
+    chat.summary,
+    rebuild
+  );
 
   const result = await freeAiChatCompletion({
     maxTokens: 256,
@@ -65,12 +86,19 @@ async function refreshChatSummary(chatId: string, userId: string): Promise<void>
       },
       {
         role: "user",
-        content: `${previous}Recent messages:\n${recent}`,
+        content: promptInput,
       },
     ],
   });
 
-  if (!result.ok) return;
+  if (!result.ok) {
+    logger.warn("Chat summary refresh returned non-OK status", {
+      status: result.status ?? "missing_config",
+      chatId,
+      userId,
+    });
+    return;
+  }
   const summary = result.data.choices?.[0]?.message?.content?.trim().slice(0, 1000);
   if (!summary) return;
 
@@ -86,28 +114,30 @@ async function refreshUserMemories(userId: string, userMessage: string): Promise
   if (trimmed.length < 6 || trimmed.includes("[REDACTED_")) return;
 
   const user = await User.findById(userId).select("memories");
-  if (!user || user.memories.length >= MAX_MEMORIES_PER_USER) return;
+  if (!user) return;
 
   const existing = user.memories.map((m) => m.content);
-  const candidates = await extractMemoriesWithLLM(trimmed, existing);
-  if (candidates.length === 0) return;
+  const ops = await extractMemoryOpsWithLLM(trimmed, existing);
+  if (ops.length === 0) return;
 
-  let added = 0;
-  for (const candidate of candidates) {
-    const exists = user.memories.some(
-      (m) => m.content.toLowerCase() === candidate.toLowerCase()
-    );
-    if (!exists && user.memories.length < MAX_MEMORIES_PER_USER) {
-      user.memories.push({
-        id: crypto.randomUUID().slice(0, 12),
-        content: candidate,
-        createdAt: new Date(),
-      });
-      added += 1;
+  const { next, changed } = applyMemoryOps(existing, ops, MAX_MEMORIES_PER_USER);
+  if (!changed) return;
+
+  for (let i = 0; i < existing.length; i++) {
+    if (next[i] !== existing[i]) {
+      user.memories[i].content = next[i];
+      user.memories[i].createdAt = new Date();
     }
   }
+  for (let i = existing.length; i < next.length; i++) {
+    user.memories.push({
+      id: crypto.randomUUID().slice(0, 12),
+      content: next[i],
+      createdAt: new Date(),
+    });
+  }
 
-  if (added > 0) await user.save();
+  await user.save();
 }
 
 // Atomically saves BOTH the user prompt and completed assistant reply in one DB write.
@@ -142,6 +172,7 @@ export async function persistCompletedTurn({
   try {
     await connectDB();
     let savedChatId: string | null = null;
+    let editedExisting = false;
 
     if (chatId && mongoose.isValidObjectId(chatId)) {
       const isEdit =
@@ -176,9 +207,11 @@ export async function persistCompletedTurn({
           ) {
             $set.title = createChatTitle(latestMessage.content);
           }
-          if (replaceFromIndex === 0) $set.summary = "";
+          // Always clear stale summary when editing any earlier message so discarded turns never leak back
+          $set.summary = "";
           await Chat.updateOne({ _id: existing._id, userId }, { $set });
           savedChatId = existing._id.toString();
+          editedExisting = true;
         } else {
           const update: {
             $push: { messages: { $each: ChatMessage[] } };
@@ -211,7 +244,9 @@ export async function persistCompletedTurn({
 
     const runBackground = async () => {
       await Promise.allSettled([
-        refreshChatSummary(savedChatId, userId).catch((err) => {
+        refreshChatSummary(savedChatId, userId, {
+          rebuild: editedExisting,
+        }).catch((err) => {
           logger.warn("Skipped chat summary refresh", {
             error: err,
             userId,

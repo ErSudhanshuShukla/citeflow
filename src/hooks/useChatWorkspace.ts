@@ -1,20 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useChatHistory } from "@/hooks/useChatHistory";
 import {
   parseUsageHeaders,
   readChatNdjsonStream,
-  type DailyUsageSnapshot,
 } from "@/lib/ai/streamClient";
 import { apiJson } from "@/lib/core/apiClient";
 import {
   FREEAI_MODELS,
   type ChatDetail,
   type ChatMessage,
-  type ChatSummary,
 } from "@/types/chat";
 
-// Owns live conversation streaming, active chat selection, and MongoDB history CRUD
+// Owns live conversation streaming & active chat selection, composing useChatHistory for CRUD
 export function useChatWorkspace(userId?: string) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -22,81 +21,13 @@ export function useChatWorkspace(userId?: string) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [temporaryMode, setTemporaryMode] = useState(false);
-
-  const [chats, setChats] = useState<ChatSummary[]>([]);
-  const [chatsLoading, setChatsLoading] = useState(false);
-  const [chatsLoaded, setChatsLoaded] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
-  const [dailyUsage, setDailyUsage] = useState<DailyUsageSnapshot | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const selectAbortRef = useRef<AbortController | null>(null);
   const selectReqIdRef = useRef(0);
   const lastStopAtRef = useRef(0);
-
-  const fetchChats = useCallback(async () => {
-    setChatsLoading(true);
-    try {
-      const res = await fetch("/api/chats");
-      if (!res.ok) return;
-      const data = (await res.json()) as { chats?: ChatSummary[] };
-      setChats(data.chats ?? []);
-    } catch {
-      // Keep current list on transient refresh failures
-    } finally {
-      setChatsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!userId) {
-      queueMicrotask(() => {
-        setChats([]);
-        setChatsLoaded(false);
-        setMessages([]);
-        setActiveChatId(null);
-        setDailyUsage(null);
-        setError(null);
-      });
-      return;
-    }
-    let cancelled = false;
-    fetch("/api/chats")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { chats?: ChatSummary[] } | null) => {
-        if (!cancelled && data?.chats) setChats(data.chats);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setChatsLoaded(true);
-      });
-    fetch("/api/usage")
-      .then((res) => (res.ok ? res.json() : null))
-      .then(
-        (
-          data: {
-            unlimited?: boolean;
-            remaining?: number;
-            limit?: number;
-          } | null
-        ) => {
-          if (cancelled || !data) return;
-          if (data.unlimited) {
-            setDailyUsage(null);
-          } else if (
-            typeof data.remaining === "number" &&
-            typeof data.limit === "number"
-          ) {
-            setDailyUsage({ remaining: data.remaining, limit: data.limit });
-          }
-        }
-      )
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
 
   const abortStream = useCallback((reason: "stop" | "navigate") => {
     abortRef.current?.abort(reason);
@@ -121,6 +52,22 @@ export function useChatWorkspace(userId?: string) {
     setError(null);
     setInput("");
   }, [abortStream]);
+
+  useEffect(() => {
+    if (!userId) {
+      queueMicrotask(() => {
+        setMessages([]);
+        setActiveChatId(null);
+      });
+    }
+  }, [userId]);
+
+  const history = useChatHistory({
+    userId,
+    activeChatId,
+    onError: setError,
+    onActiveChatRemoved: resetChat,
+  });
 
   const toggleTemporary = useCallback(() => {
     selectReqIdRef.current += 1;
@@ -179,127 +126,6 @@ export function useChatWorkspace(userId?: string) {
     [activeChatId, loading, abortStream]
   );
 
-  const renameChat = useCallback(async (chatId: string, title: string) => {
-    try {
-      const data = await apiJson<{ chat: ChatSummary }>(
-        `/api/chats/${chatId}`,
-        { method: "PATCH", body: JSON.stringify({ title }) },
-        "Failed to rename chat."
-      );
-      setChats((prev) => prev.map((c) => (c.id === chatId ? data.chat : c)));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to rename chat.");
-    }
-  }, []);
-
-  const togglePinChat = useCallback(
-    async (chatId: string, isPinned: boolean) => {
-      try {
-        const data = await apiJson<{ chat: ChatSummary }>(
-          `/api/chats/${chatId}`,
-          { method: "PATCH", body: JSON.stringify({ isPinned }) },
-          "Failed to update pin state."
-        );
-        setChats((prev) => {
-          const updated = prev.map((c) => (c.id === chatId ? data.chat : c));
-          // Keep pinned chats at the top, each group sorted newest first
-          return [...updated].sort((a, b) => {
-            if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-            return (
-              new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-            );
-          });
-        });
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to update pin state."
-        );
-      }
-    },
-    []
-  );
-
-  const shareChat = useCallback(async (chatId: string): Promise<string> => {
-    const data = await apiJson<{ shareId?: string; shareUrl?: string }>(
-      `/api/chats/${chatId}/share`,
-      { method: "POST" },
-      "Failed to create share link."
-    );
-    if (!data.shareUrl || !data.shareId) {
-      throw new Error("Failed to create share link.");
-    }
-
-    setChats((prev) =>
-      prev.map((c) =>
-        c.id === chatId ? { ...c, isShared: true, shareId: data.shareId } : c
-      )
-    );
-
-    return `${window.location.origin}${data.shareUrl}`;
-  }, []);
-
-  async function revokeShare(chatId: string) {
-    await apiJson(
-      `/api/chats/${chatId}/share`,
-      { method: "DELETE" },
-      "Failed to revoke shared link."
-    );
-    setChats((prev) =>
-      prev.map((c) =>
-        c.id === chatId ? { ...c, isShared: false, shareId: null } : c
-      )
-    );
-  }
-
-  async function revokeAllShares() {
-    const sharedIds = chats
-      .filter((c) => c.isShared && c.shareId)
-      .map((c) => c.id);
-    const results = await Promise.all(
-      sharedIds.map(async (id) => {
-        try {
-          const res = await fetch(`/api/chats/${id}/share`, {
-            method: "DELETE",
-          });
-          return { id, ok: res.ok };
-        } catch {
-          return { id, ok: false };
-        }
-      })
-    );
-    const revokedSet = new Set(results.filter((r) => r.ok).map((r) => r.id));
-    if (revokedSet.size > 0) {
-      setChats((prev) =>
-        prev.map((c) =>
-          revokedSet.has(c.id) ? { ...c, isShared: false, shareId: null } : c
-        )
-      );
-    }
-    const failedCount = results.length - revokedSet.size;
-    if (failedCount > 0) {
-      throw new Error(
-        `Failed to revoke ${failedCount} shared link${failedCount === 1 ? "" : "s"}.`
-      );
-    }
-  }
-
-  async function deleteChat(chatId: string) {
-    await apiJson(
-      `/api/chats/${chatId}`,
-      { method: "DELETE" },
-      "Failed to delete chat."
-    );
-    setChats((prev) => prev.filter((c) => c.id !== chatId));
-    if (activeChatId === chatId) resetChat();
-  }
-
-  async function clearAllChats(includeDocs = false) {
-    const url = includeDocs ? "/api/chats?includeDocs=true" : "/api/chats";
-    await apiJson(url, { method: "DELETE" }, "Failed to clear user data.");
-    setChats([]);
-    resetChat();
-  }
-
   async function sendMessage(
     text: string,
     baseHistory?: ChatMessage[],
@@ -352,7 +178,7 @@ export function useChatWorkspace(userId?: string) {
       }
 
       const usageUpdate = parseUsageHeaders(res.headers);
-      if (usageUpdate !== undefined) setDailyUsage(usageUpdate);
+      if (usageUpdate !== undefined) history.setDailyUsage(usageUpdate);
 
       if (!res.body) throw new Error("No response stream received.");
 
@@ -391,10 +217,12 @@ export function useChatWorkspace(userId?: string) {
       }
 
       if (!hadUpdate && !reply) throw new Error("No reply received.");
-      if (!temporaryMode) fetchChats();
+      if (!temporaryMode) history.fetchChats();
     } catch (err) {
-      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
-        // On explicit Stop, restore prior UI state to match server-side turn rollback
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
         if (controller.signal.reason === "stop") {
           setMessages(prevMessages);
           setActiveChatId(prevActiveChatId);
@@ -431,23 +259,23 @@ export function useChatWorkspace(userId?: string) {
     error,
     setError,
     temporaryMode,
-    chats,
-    chatsLoading: chatsLoading || (Boolean(userId) && !chatsLoaded),
+    chats: history.chats,
+    chatsLoading: history.chatsLoading,
     loadingChat,
     activeChatId,
-    dailyUsage,
-    fetchChats,
+    dailyUsage: history.dailyUsage,
+    fetchChats: history.fetchChats,
     stopStream,
     resetChat,
     toggleTemporary,
     selectChat,
-    renameChat,
-    togglePinChat,
-    shareChat,
-    revokeShare,
-    revokeAllShares,
-    deleteChat,
-    clearAllChats,
+    renameChat: history.renameChat,
+    togglePinChat: history.togglePinChat,
+    shareChat: history.shareChat,
+    revokeShare: history.revokeShare,
+    revokeAllShares: history.revokeAllShares,
+    deleteChat: history.deleteChat,
+    clearAllChats: history.clearAllChats,
     sendMessage,
     editAndResend,
   };

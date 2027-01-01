@@ -8,12 +8,35 @@ import { traceable } from "langsmith/traceable";
 import { TOOL_REGISTRY } from "@/agent/tools";
 import type { ToolCall, ToolParamSchema } from "@/agent/tools/types";
 import {
+  DEFAULT_FREEAI_MODEL,
   freeAiChatCompletion,
+  getFreeAIConfig,
   type OpenAIMessage,
   type OpenAIToolDefinition,
 } from "@/lib/ai/freeai";
 import { logger } from "@/lib/core/logger";
-import type { ChatMessage } from "@/types/chat";
+import { FREEAI_MODELS, type ChatMessage } from "@/types/chat";
+
+const RETRYABLE_ROUTER_STATUSES = new Set([429, 502, 503, 504]);
+const MAX_ROUTER_RETRIES = 2;
+
+function isTimeoutError(err: unknown): boolean {
+  return (
+    err instanceof Error &&
+    (err.name === "TimeoutError" || err.name === "AbortError")
+  );
+}
+
+function getRouterModelCandidates(): string[] {
+  const preferred =
+    process.env.FREEAI_ROUTER_MODEL ||
+    getFreeAIConfig()?.model ||
+    DEFAULT_FREEAI_MODEL;
+  const fallbacks = FREEAI_MODELS.map((m) => m.id).filter(
+    (id) => id !== preferred
+  );
+  return [preferred, ...fallbacks].slice(0, MAX_ROUTER_RETRIES + 1);
+}
 
 const OWNER_TOOL_DEFINITION: OpenAIToolDefinition = {
   type: "function",
@@ -97,7 +120,12 @@ function parseToolArgs(
 export const routeToolsWithLLM = traceable(
   async (
     query: string,
-    options: { temporary: boolean; history?: ChatMessage[]; docTitles?: string[] }
+    options: {
+      temporary: boolean;
+      history?: ChatMessage[];
+      docTitles?: string[];
+      memories?: string[];
+    }
   ): Promise<RouteDecision> => {
     const trimmed = query.trim();
     if (!trimmed) {
@@ -141,82 +169,126 @@ export const routeToolsWithLLM = traceable(
         ? `\nUser's uploaded Knowledge documents: ${options.docTitles.map((t) => `"${t}"`).join(", ")}.`
         : "";
 
-    try {
-      const result = await freeAiChatCompletion({
-        temperature: 0,
-        maxTokens: 512,
-        reasoning: { max_tokens: 200 },
-        timeoutMs: 12_000,
-        tools,
-        toolChoice: "auto",
-        messages: [
-          { role: "system", content: ROUTER_SYSTEM_INSTRUCTION + docContext },
-          ...recentHistory,
-          { role: "user", content: trimmed },
-        ],
-      });
+    const memoryContext =
+      !options.temporary && options.memories && options.memories.length > 0
+        ? `\nSaved user facts (use only to resolve references like "my city" or "my timezone" in tool arguments):\n${options.memories.map((m) => `- ${m}`).join("\n")}`
+        : "";
 
-      if (!result.ok) {
-        if (result.status) {
+    const candidates = getRouterModelCandidates();
+    const messages: OpenAIMessage[] = [
+      {
+        role: "system",
+        content: ROUTER_SYSTEM_INSTRUCTION + docContext + memoryContext,
+      },
+      ...recentHistory,
+      { role: "user", content: trimmed },
+    ];
+
+    for (let i = 0; i < candidates.length; i++) {
+      const model = candidates[i];
+      try {
+        const result = await freeAiChatCompletion({
+          model,
+          temperature: 0,
+          maxTokens: 512,
+          reasoning: { max_tokens: 200 },
+          timeoutMs: 12_000,
+          tools,
+          toolChoice: "auto",
+          messages,
+        });
+
+        if (!result.ok) {
+          if (!result.status) {
+            // Missing API key — no point retrying other models
+            return {
+              toolCalls: [],
+              includeOwnerInfo: false,
+              includeCapabilities: false,
+            };
+          }
+
+          const retryable =
+            RETRYABLE_ROUTER_STATUSES.has(result.status) &&
+            i < candidates.length - 1;
           logger.warn("FreeAI tool router returned non-OK status", {
+            model,
+            attempt: i + 1,
             status: result.status,
+            retrying: retryable,
+          });
+          if (retryable) continue;
+
+          return {
+            toolCalls: [],
+            includeOwnerInfo: false,
+            includeCapabilities: false,
+          };
+        }
+
+        const message = result.data.choices?.[0]?.message;
+        const rawCalls = message?.tool_calls ?? [];
+        if (rawCalls.length === 0) {
+          logger.debug("FreeAI tool router selected no tools", {
+            model,
+            queryPreview: trimmed.slice(0, 60),
+            hadContent: Boolean(message?.content),
           });
         }
+        const validNames = new Set(availableTools.map((t) => t.name));
+
+        const toolCalls: ToolCall[] = [];
+        let includeOwnerInfo = false;
+        let includeCapabilities = false;
+
+        for (const tc of rawCalls) {
+          const name = tc.function?.name;
+          if (!name) continue;
+          if (name === "get_owner_info") {
+            includeOwnerInfo = true;
+            continue;
+          }
+          if (name === "get_capabilities") {
+            includeCapabilities = true;
+            continue;
+          }
+          if (validNames.has(name)) {
+            toolCalls.push({
+              name,
+              args: parseToolArgs(tc.function?.arguments),
+            });
+          }
+        }
+
+        return {
+          toolCalls: toolCalls.slice(0, 5),
+          includeOwnerInfo,
+          includeCapabilities,
+        };
+      } catch (err) {
+        const timeout = isTimeoutError(err);
+        const retryable = timeout && i < candidates.length - 1;
+        logger.warn("FreeAI tool router request failed", {
+          model,
+          attempt: i + 1,
+          reason: timeout ? "timeout" : err instanceof Error ? err.message : "unknown",
+          retrying: retryable,
+        });
+        if (retryable) continue;
+
         return {
           toolCalls: [],
           includeOwnerInfo: false,
           includeCapabilities: false,
         };
       }
-
-      const message = result.data.choices?.[0]?.message;
-      const rawCalls = message?.tool_calls ?? [];
-      if (rawCalls.length === 0) {
-        logger.debug("FreeAI tool router selected no tools", {
-          queryPreview: trimmed.slice(0, 60),
-          hadContent: Boolean(message?.content),
-        });
-      }
-      const validNames = new Set(availableTools.map((t) => t.name));
-
-      const toolCalls: ToolCall[] = [];
-      let includeOwnerInfo = false;
-      let includeCapabilities = false;
-
-      for (const tc of rawCalls) {
-        const name = tc.function?.name;
-        if (!name) continue;
-        if (name === "get_owner_info") {
-          includeOwnerInfo = true;
-          continue;
-        }
-        if (name === "get_capabilities") {
-          includeCapabilities = true;
-          continue;
-        }
-        if (validNames.has(name)) {
-          toolCalls.push({
-            name,
-            args: parseToolArgs(tc.function?.arguments),
-          });
-        }
-      }
-
-      return {
-        toolCalls: toolCalls.slice(0, 5),
-        includeOwnerInfo,
-        includeCapabilities,
-      };
-    } catch (err) {
-      logger.warn("FreeAI tool router unavailable, answering directly", {
-        error: err,
-      });
-      return {
-        toolCalls: [],
-        includeOwnerInfo: false,
-        includeCapabilities: false,
-      };
     }
+
+    return {
+      toolCalls: [],
+      includeOwnerInfo: false,
+      includeCapabilities: false,
+    };
   },
   { name: "router:freeai_tool_calling", run_type: "chain" }
 );

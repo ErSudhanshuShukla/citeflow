@@ -14,7 +14,7 @@ All API routes are implemented as Next.js App Router Route Handlers under `src/a
 
 | Method | Endpoint | Auth | Body / Query | Description |
 | --- | --- | --- | --- | --- |
-| `POST` | `/api/chat` | Required | `{ messages, model?, chatId?, temporary?, replaceFromIndex? }` | Runs LangGraph agent and streams `application/x-ndjson` events (`meta`, `step`, `token`, `error`). Rejects `role: "system"`. Charged against burst (`8/min`) and daily (`25/day`) quotas. |
+| `POST` | `/api/chat` | Required | `{ messages, model?, chatId?, temporary?, replaceFromIndex? }` | Runs LangGraph agent and streams `application/x-ndjson` events (`meta`, `step`, `token`, `error`). Accepts `1–500` messages (latest `30` sent to the LLM as sliding window) and `replaceFromIndex` in `0–499`. Rejects `role: "system"`. Charged against burst (`8/min`) and daily (`25/day`) quotas. |
 | `GET` | `/api/chats` | Required | — | Indexed aggregation returning up to `50` chat summaries (pinned first, newest updated, no message bodies). |
 | `POST` | `/api/chats` | Required | `{ title?, model? }` | Creates a new empty chat (`201`). |
 | `DELETE` | `/api/chats` | Required | `?includeDocs=true` (optional) | Deletes all chats; when `includeDocs=true`, also wipes `KnowledgeDoc`, `KnowledgeChunk`, and `User.memories`. |
@@ -30,7 +30,7 @@ All API routes are implemented as Next.js App Router Route Handlers under `src/a
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/documents` | Required | — | Returns up to `30` document metadata entries (no vectors over the wire). |
 | `POST` | `/api/documents` | Required | `{ title, content }` (`20–100k` chars) | Rate-limited (`assertRateLimit`), checks `5`-doc cap, chunks, embeds via Gemini, stores in `KnowledgeChunk` (`201`). |
-| `POST` | `/api/documents/upload` | Required | `multipart/form-data` (`file`, optional `title`) | Rate-limited, `.pdf`/`.txt`/`.md`, `4 MB` max, `%PDF` magic-byte check, extracts text via `unpdf`, chunks & embeds (`201`). |
+| `POST` | `/api/documents/upload` | Required | `multipart/form-data` (`file`, optional `title`) | Rate-limited, `.pdf`/`.txt`/`.md`, `4 MB` max, `%PDF` magic-byte check, extracts text via `unpdf`, caps at `100,000` chars and returns `{ document, truncated, pageCount? }` (the UI notifies the user when `truncated` is `true`), chunks & embeds (`201`). |
 | `DELETE` | `/api/documents` | Required | `?all=true` | Deletes all owned `KnowledgeDoc` and `KnowledgeChunk` records. |
 | `DELETE` | `/api/documents/[id]` | Required | — | Deletes vectors first (`KnowledgeChunk.deleteMany`), then `KnowledgeDoc.deleteOne`. |
 

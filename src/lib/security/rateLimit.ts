@@ -61,6 +61,11 @@ function getUpstashRedis(): Redis | null {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (!url || !token) {
+    if (process.env.NODE_ENV === "production") {
+      logger.warn(
+        "UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing in production; falling back to in-memory rate limiting."
+      );
+    }
     upstashRedis = null;
     return null;
   }

@@ -63,9 +63,10 @@ erDiagram
 ### `chats` (`src/models/Chat.ts`)
 - `{ userId: 1, isPinned: -1, updatedAt: -1 }` — powers `GET /api/chats` aggregation pipeline.
 - `{ shareId: 1 }` (**partial unique**, `{ isShared: true, shareId: { $type: "string" } }`) — fast public `/share/[shareId]` lookup without indexing unshared chats.
-- `{ userId: 1, updatedAt: -1 }` — powers `search_past_chats` recall of the latest 15 chat summaries.
+- `{ userId: 1, updatedAt: -1 }` — powers `search_past_chats` (fetches up to `50` summarized chats before ranking by query relevance over `title` and `summary`, returning top `8`).
 
 ### `knowledgedocs` (`src/models/Document.ts`)
+- Index: `{ userId: 1, updatedAt: -1 }`.
 - Lightweight metadata only (`title`, `charCount`, `chunkCount`, timestamps). No raw text or vectors stored here.
 
 ### `knowledgechunks` (`src/models/KnowledgeChunk.ts`)

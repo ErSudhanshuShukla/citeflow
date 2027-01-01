@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildSummaryPromptInput,
   createChatTitle,
   createTextStream,
   replaceMessagesFromIndex,
@@ -62,6 +63,22 @@ describe("replaceMessagesFromIndex", () => {
     expect(
       replaceMessagesFromIndex(existing, 99, { role: "user", content: "Q3" })
     ).toHaveLength(5);
+  });
+});
+
+describe("buildSummaryPromptInput", () => {
+  it("drops previous summary and uses kept messages when rebuilding after an edit", () => {
+    const kept = [
+      { role: "user" as const, content: "Kept question" },
+      { role: "assistant" as const, content: "Kept answer" },
+    ];
+    const normal = buildSummaryPromptInput(kept, "Old stale fact", false);
+    expect(normal).toContain("Previous summary:\nOld stale fact");
+
+    const rebuilt = buildSummaryPromptInput(kept, "Old stale fact", true);
+    expect(rebuilt).not.toContain("Old stale fact");
+    expect(rebuilt).toContain("User: Kept question");
+    expect(rebuilt).toContain("Assistant: Kept answer");
   });
 });
 

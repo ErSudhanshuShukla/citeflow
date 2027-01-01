@@ -12,10 +12,10 @@ import {
 import { signOut, useSession } from "next-auth/react";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatHeader } from "@/components/chat/ChatHeader";
-import { ChatMessages } from "@/components/chat/ChatMessages";
+import { ConversationPane } from "@/components/chat/ConversationPane";
 import { HomeDialogs } from "@/components/modals/HomeDialogs";
 import { Sidebar } from "@/components/sidebar/Sidebar";
-import { ArrowDownIcon, CheckIcon } from "@/components/ui/icons";
+import { TopLayerToast } from "@/components/ui/TopLayerToast";
 import {
   ConversationSkeleton,
   WorkspaceSkeleton,
@@ -37,41 +37,6 @@ import {
   type TimeBucket,
 } from "@/lib/core/greetings";
 import type { ChatSummary } from "@/types/chat";
-
-function TopLayerToast({ message }: { message: string }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    try {
-      // Promote into the browser top layer so toast stays sharp above open native `<dialog>` backdrops
-      el.showPopover?.();
-    } catch {
-      // Fallback: fixed positioning still displays outside modal contexts
-    }
-    return () => {
-      try {
-        el.hidePopover?.();
-      } catch {
-        // Already hidden/unmounted
-      }
-    };
-  }, [message]);
-
-  return (
-    <div
-      ref={ref}
-      popover="manual"
-      role="status"
-      aria-live="polite"
-      className="animate-dialog-in fixed top-5 left-1/2 z-60 m-0 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full border border-emerald-500/30 bg-[#1f2924] px-4 py-2.5 text-xs font-medium text-emerald-200 shadow-2xl shadow-black/60 sm:text-[13px]"
-    >
-      <CheckIcon className="size-4 text-emerald-400" />
-      <span>{message}</span>
-    </div>
-  );
-}
 
 function subscribeOnline(onStoreChange: () => void) {
   window.addEventListener("online", onStoreChange);
@@ -441,69 +406,19 @@ export function HomeWorkspace() {
             onSelectPrompt={chat.sendMessage}
           />
         ) : (
-          <>
-            <main
-              ref={mainScrollRef}
-              onScroll={(e) => {
-                const el = e.currentTarget;
-                const distFromBottom =
-                  el.scrollHeight - el.scrollTop - el.clientHeight;
-                setShowScrollDown(distFromBottom > 160);
-              }}
-              className="scrollbar-thin relative flex-1 overflow-y-auto px-4 py-4"
-            >
-              <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-                <ChatMessages
-                  messages={chat.messages}
-                  animate
-                  onEditMessage={chat.loading ? undefined : chat.editAndResend}
-                />
-
-                {chat.loading &&
-                  chat.messages[chat.messages.length - 1]?.role !==
-                    "assistant" && (
-                    <div className="animate-fade-in flex items-center gap-2 py-1 text-sm text-[#9b9b9b]">
-                      <span className="size-3 animate-pulse rounded-full bg-white" />
-                      <span>Thinking...</span>
-                    </div>
-                  )}
-
-                {chat.error && (
-                  <div className="animate-message-in rounded-2xl border border-red-500/30 bg-red-950/30 px-4 py-3 text-sm text-red-200">
-                    {chat.error}
-                  </div>
-                )}
-
-                <div ref={bottomRef} className="h-2" />
-              </div>
-            </main>
-
-            <footer className="relative shrink-0 bg-black px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
-              {showScrollDown && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
-                  }
-                  aria-label="Scroll to latest message"
-                  title="Scroll to bottom"
-                  className="animate-fade-in absolute -top-11 left-1/2 z-20 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-white/15 bg-[#2a2a2a] text-[#e5e5e5] shadow-lg transition hover:bg-[#363636] active:scale-95"
-                >
-                  <ArrowDownIcon className="size-4" />
-                </button>
-              )}
-
-              {(isOffline || chat.dailyUsage?.remaining === 0) && (
-                <div className="mx-auto mb-2 max-w-3xl rounded-xl border border-amber-500/30 bg-amber-950/30 px-3.5 py-2 text-center text-xs text-amber-200">
-                  {isOffline
-                    ? "You're offline — check your internet connection."
-                    : "Daily message limit reached — resets tomorrow (UTC)."}
-                </div>
-              )}
-
-              {composer}
-            </footer>
-          </>
+          <ConversationPane
+            messages={chat.messages}
+            loading={chat.loading}
+            error={chat.error}
+            isOffline={isOffline}
+            dailyRemaining={chat.dailyUsage?.remaining}
+            showScrollDown={showScrollDown}
+            mainScrollRef={mainScrollRef}
+            bottomRef={bottomRef}
+            composer={composer}
+            onScrollChange={setShowScrollDown}
+            onEditMessage={chat.editAndResend}
+          />
         )}
       </div>
 

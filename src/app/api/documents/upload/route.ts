@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractText } from "unpdf";
 import {
-  MAX_DOCUMENT_CHARS,
   MAX_UPLOAD_BYTES,
   MIN_DOCUMENT_CHARS,
   getAllowedUploadKind,
   isPdfMagicBytes,
   sanitizeDocTitle,
+  truncateDocumentContent,
 } from "@/lib/security/documentUpload";
 import { createKnowledgeDocument } from "@/lib/ai/knowledge";
 import { BadRequestError, handleApiError } from "@/lib/core/errors";
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
       rawText = await file.text();
     }
 
-    const content = rawText.replace(/\0/g, "").trim().slice(0, MAX_DOCUMENT_CHARS);
+    const { content, truncated } = truncateDocumentContent(rawText);
     if (content.length < MIN_DOCUMENT_CHARS) {
       throw new BadRequestError(
         kind === "pdf"
@@ -94,6 +94,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         document,
+        truncated,
         ...(pageCount !== undefined ? { pageCount } : {}),
       },
       { status: 201 }

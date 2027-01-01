@@ -51,6 +51,32 @@ describe("validators", () => {
     ).toThrow(BadRequestError);
   });
 
+  it("allows up to 500 messages and replaceFromIndex up to 499", () => {
+    const messages500 = Array.from({ length: 500 }, (_, i) => ({
+      role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+      content: `msg ${i}`,
+    }));
+    const parsed = parseOrThrow(chatRequestSchema, {
+      messages: messages500,
+      replaceFromIndex: 499,
+    });
+    expect(parsed.messages).toHaveLength(500);
+    expect(parsed.replaceFromIndex).toBe(499);
+
+    expect(() =>
+      parseOrThrow(chatRequestSchema, {
+        messages: [...messages500, { role: "user", content: "msg 500" }],
+      })
+    ).toThrow(BadRequestError);
+
+    expect(() =>
+      parseOrThrow(chatRequestSchema, {
+        messages: [{ role: "user", content: "Edited" }],
+        replaceFromIndex: 500,
+      })
+    ).toThrow(BadRequestError);
+  });
+
   it("validates chat create and update payloads", () => {
     expect(
       parseOrThrow(createChatSchema, { title: "  My chat  " }).title

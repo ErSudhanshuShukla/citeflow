@@ -52,76 +52,87 @@ export const runKnowledgeSearch = traceable(
   async (query: string, userId: string): Promise<RetrievedChunk[]> => {
     await connectDB();
     const userObjectId = new mongoose.Types.ObjectId(userId);
-    const queryVector = await embedQuery(query);
 
-    const [vectorRaw, bm25Raw] = await Promise.all([
-      KnowledgeChunk.aggregate<RawChunkRow>([
-        {
-          $vectorSearch: {
-            index: VECTOR_INDEX_NAME,
-            path: "embedding",
-            queryVector,
-            numCandidates: 80,
-            limit: CANDIDATE_LIMIT,
-            filter: { userId: userObjectId },
-          },
-        },
-        {
-          $project: {
-            docId: 1,
-            docTitle: 1,
-            chunkIndex: 1,
-            parentIndex: 1,
-            text: 1,
-            parentText: 1,
-            score: { $meta: "vectorSearchScore" },
-          },
-        },
-      ]),
-      KnowledgeChunk.aggregate<RawChunkRow>([
-        {
-          $search: {
-            index: TEXT_INDEX_NAME,
-            compound: {
-              filter: [
-                {
-                  equals: {
-                    path: "userId",
-                    value: userObjectId,
-                  },
-                },
-              ],
-              must: [
-                {
-                  text: {
-                    query,
-                    path: ["text", "docTitle"],
-                  },
-                },
-              ],
+    const vectorPromise = (async (): Promise<RawChunkRow[]> => {
+      try {
+        const queryVector = await embedQuery(query);
+        return await KnowledgeChunk.aggregate<RawChunkRow>([
+          {
+            $vectorSearch: {
+              index: VECTOR_INDEX_NAME,
+              path: "embedding",
+              queryVector,
+              numCandidates: 80,
+              limit: CANDIDATE_LIMIT,
+              filter: { userId: userObjectId },
             },
           },
-        },
-        { $limit: CANDIDATE_LIMIT },
-        {
-          $project: {
-            docId: 1,
-            docTitle: 1,
-            chunkIndex: 1,
-            parentIndex: 1,
-            text: 1,
-            parentText: 1,
-            score: { $meta: "searchScore" },
+          {
+            $project: {
+              docId: 1,
+              docTitle: 1,
+              chunkIndex: 1,
+              parentIndex: 1,
+              text: 1,
+              parentText: 1,
+              score: { $meta: "vectorSearchScore" },
+            },
           },
-        },
-      ]).catch((err) => {
+        ]);
+      } catch (err) {
         logger.warn(
-          "Atlas BM25 text index unavailable, continuing with vector results",
+          "Atlas vector search unavailable, falling back to BM25 results",
           { error: err }
         );
-        return [] as RawChunkRow[];
-      }),
-    ]);
+        return [];
+      }
+    })();
+
+    const bm25Promise = KnowledgeChunk.aggregate<RawChunkRow>([
+      {
+        $search: {
+          index: TEXT_INDEX_NAME,
+          compound: {
+            filter: [
+              {
+                equals: {
+                  path: "userId",
+                  value: userObjectId,
+                },
+              },
+            ],
+            must: [
+              {
+                text: {
+                  query,
+                  path: ["text", "docTitle"],
+                },
+              },
+            ],
+          },
+        },
+      },
+      { $limit: CANDIDATE_LIMIT },
+      {
+        $project: {
+          docId: 1,
+          docTitle: 1,
+          chunkIndex: 1,
+          parentIndex: 1,
+          text: 1,
+          parentText: 1,
+          score: { $meta: "searchScore" },
+        },
+      },
+    ]).catch((err) => {
+      logger.warn(
+        "Atlas BM25 text index unavailable, continuing with vector results",
+        { error: err }
+      );
+      return [] as RawChunkRow[];
+    });
+
+    const [vectorRaw, bm25Raw] = await Promise.all([vectorPromise, bm25Promise]);
 
     const vectorRows = vectorRaw
       .filter((r) => r.score >= MIN_VECTOR_SCORE)

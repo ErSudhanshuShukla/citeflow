@@ -186,11 +186,13 @@ describe("LLM tool router (FreeAI OpenAI-compatible function calling)", () => {
     expect(body.messages[3].content).toBe("now tell me for ludhiana");
   });
 
-  it("fails safe to zero tools on upstream errors", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 }))
-    );
+  it("fails safe to zero tools after max 2 retries on 429", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(new Response("rate limited", { status: 429 }))
+      );
+    vi.stubGlobal("fetch", fetchMock);
 
     const decision = await routeToolsWithLLM("weather in Mumbai", {
       temporary: false,
@@ -200,5 +202,125 @@ describe("LLM tool router (FreeAI OpenAI-compatible function calling)", () => {
       includeOwnerInfo: false,
       includeCapabilities: false,
     });
+    // 1 initial attempt + 2 fallback retries
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries with next FREEAI_MODELS on 429/503 and uses FREEAI_ROUTER_MODEL first", async () => {
+    process.env.FREEAI_ROUTER_MODEL = "auto/reasoning:free";
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("busy", { status: 429 }))
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  tool_calls: [
+                    {
+                      type: "function",
+                      function: {
+                        name: "weather",
+                        arguments: JSON.stringify({ location: "Pune" }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const decision = await routeToolsWithLLM("weather in Pune", {
+      temporary: false,
+    });
+    expect(decision.toolCalls).toEqual([
+      { name: "weather", args: { location: "Pune" } },
+    ]);
+    const triedModels = fetchMock.mock.calls.map(
+      (call) => JSON.parse(String((call[1] as RequestInit).body)).model
+    );
+    expect(triedModels).toEqual([
+      "auto/reasoning:free",
+      "auto/chat:free",
+      "auto/coding:free",
+    ]);
+  });
+
+  it("retries on timeout and does not retry on non-retryable 400", async () => {
+    const timeoutMock = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ choices: [{ message: { tool_calls: [] } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    vi.stubGlobal("fetch", timeoutMock);
+
+    const res1 = await routeToolsWithLLM("hello", { temporary: false });
+    expect(res1.toolCalls).toEqual([]);
+    expect(timeoutMock).toHaveBeenCalledTimes(2);
+
+    const badReqMock = vi
+      .fn()
+      .mockResolvedValue(new Response("bad request", { status: 400 }));
+    vi.stubGlobal("fetch", badReqMock);
+
+    const res2 = await routeToolsWithLLM("hello", { temporary: false });
+    expect(res2.toolCalls).toEqual([]);
+    expect(badReqMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes saved memories only in non-temporary mode", async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  tool_calls: [
+                    {
+                      type: "function",
+                      function: {
+                        name: "weather",
+                        arguments: JSON.stringify({ location: "Lucknow" }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await routeToolsWithLLM("weather in my city", {
+      temporary: false,
+      memories: ["Lives in Lucknow"],
+    });
+    const normalSys = JSON.parse(
+      String((fetchMock.mock.calls[0][1] as RequestInit).body)
+    ).messages[0].content as string;
+    expect(normalSys).toContain("Lives in Lucknow");
+
+    await routeToolsWithLLM("weather in my city", {
+      temporary: true,
+      memories: ["Lives in Lucknow"],
+    });
+    const tempSys = JSON.parse(
+      String((fetchMock.mock.calls[1][1] as RequestInit).body)
+    ).messages[0].content as string;
+    expect(tempSys).not.toContain("Lives in Lucknow");
   });
 });

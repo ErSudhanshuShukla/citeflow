@@ -36,3 +36,18 @@ export function sanitizeDocTitle(fileName: string): string {
 
   return cleaned || "Uploaded Document";
 }
+
+/**
+ * Strips NUL bytes, trims whitespace, and caps extracted text at `maxChars`.
+ * Returns whether the text was truncated so callers can notify the user.
+ */
+export function truncateDocumentContent(
+  rawText: string,
+  maxChars = MAX_DOCUMENT_CHARS
+): { content: string; truncated: boolean } {
+  const cleaned = rawText.replace(/\0/g, "").trim();
+  if (cleaned.length > maxChars) {
+    return { content: cleaned.slice(0, maxChars), truncated: true };
+  }
+  return { content: cleaned, truncated: false };
+}

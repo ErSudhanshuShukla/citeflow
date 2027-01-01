@@ -17,11 +17,11 @@ export const chatRequestSchema = z.object({
   messages: z
     .array(chatMessageSchema)
     .min(1, "At least one message is required.")
-    .max(100, "Conversation is too long."),
+    .max(500, "Conversation is too long."),
   model: z.enum(ALLOWED_MODEL_IDS).optional(),
   chatId: z.string().nullable().optional(),
   temporary: z.boolean().optional(),
-  replaceFromIndex: z.number().int().min(0).max(99).optional(),
+  replaceFromIndex: z.number().int().min(0).max(499).optional(),
 });
 
 export const createChatSchema = z.object({

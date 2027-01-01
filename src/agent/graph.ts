@@ -11,6 +11,12 @@ import {
   type ToolResult,
 } from "@/agent/tools";
 import { logger } from "@/lib/core/logger";
+import {
+  DEFAULT_SYSTEM_PROMPT,
+  TOOL_REASONS,
+  buildCapabilitiesPrompt,
+  refineQuery,
+} from "@/agent/prompts";
 import { buildMemorySystemContext } from "@/lib/ai/memory";
 import { connectDB } from "@/lib/core/mongodb";
 import { OWNER_SYSTEM_INFO } from "@/lib/ai/owner";
@@ -24,36 +30,6 @@ import KnowledgeDoc from "@/models/Document";
 import User from "@/models/User";
 import type { AgentStep, ChatMessage } from "@/types/chat";
 
-const CAPABILITIES_SUMMARY = TOOL_REGISTRY.map((t) =>
-  t.name.replace(/_/g, " ")
-).join(", ");
-
-const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant. Answer the user directly using any reference context provided below. You have ${TOOL_REGISTRY.length} built-in capabilities (${CAPABILITIES_SUMMARY}); mention them only when asked, and never output tool/function call syntax.`;
-
-const TOOL_REASONS: Record<string, string> = {
-  calculator: "detected math expression",
-  unit_converter: "detected unit conversion",
-  text_stats: "requested word/character stats",
-  dev_utils: "requested dev utility",
-  timezone: "asked time for a city/zone",
-  current_datetime: "asked current date/time",
-  dictionary: "asked word definition",
-  github_repo: "detected GitHub repo",
-  weather: "asked live weather",
-  news: "asked live headlines",
-  web_search: "needed web/Wikipedia summary",
-  web_fetch: "detected URL to read",
-  search_past_chats: "referenced earlier chats",
-  search_knowledge: "checking saved notes & PDFs",
-};
-
-function buildCapabilitiesPrompt(): string {
-  const list = TOOL_REGISTRY.map(
-    (t) => `- ${t.name.replace(/_/g, " ")}: ${t.description}`
-  ).join("\n");
-  return `When asked about your capabilities, mention these built-in features:\n${list}`;
-}
-
 const AgentState = Annotation.Root({
   messages: Annotation<ChatMessage[]>(),
   query: Annotation<string>(),
@@ -62,6 +38,10 @@ const AgentState = Annotation.Root({
   activeChatId: Annotation<string | null>({
     reducer: (_, next) => next,
     default: () => null,
+  }),
+  savedMemories: Annotation<string[]>({
+    reducer: (_, next) => next,
+    default: () => [],
   }),
   selectedTools: Annotation<ToolCall[]>({
     reducer: (_, next) => next,
@@ -115,19 +95,6 @@ export interface AgentRunOutput {
   ragChunks: RetrievedChunk[];
   usedTools: string[];
   blockedMessage?: string;
-}
-
-// Broadens a weak query for a second RAG pass (Corrective RAG without extra LLM calls)
-function refineQuery(rawQuery: string): string {
-  return rawQuery
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(
-      /\b(what|where|when|which|who|how|why|can|could|tell|explain|summarize|from|my|notes?|pdf|document|file|about|please|give|show|is|are|was|were|the|and|for)\b/g,
-      " "
-    )
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 export async function runCiteFlowAgent({
@@ -202,18 +169,25 @@ export async function runCiteFlowAgent({
         status: "running",
       });
 
-      // Pass user's saved Knowledge doc titles so router recognizes document follow-ups naturally
+      // Pass user's saved Knowledge doc titles and memories so router resolves doc follow-ups and "my city"
       let docTitles: string[] = [];
+      let savedMemories: string[] = [];
       if (!state.temporary) {
         try {
           await connectDB();
-          const docs = await KnowledgeDoc.find({ userId: state.userId })
-            .select("title")
-            .limit(5)
-            .lean();
+          const [docs, user] = await Promise.all([
+            KnowledgeDoc.find({ userId: state.userId })
+              .select("title")
+              .limit(5)
+              .lean(),
+            User.findById(state.userId).select("memories").lean(),
+          ]);
           docTitles = docs.map((d) => d.title);
-        } catch {
-          // Non-fatal: router still works without doc title hints
+          if (user && user.memories.length > 0) {
+            savedMemories = user.memories.map((m) => m.content);
+          }
+        } catch (err) {
+          logger.warn("Router context load skipped", { error: err });
         }
       }
 
@@ -221,6 +195,7 @@ export async function runCiteFlowAgent({
         temporary: state.temporary,
         history: state.messages.slice(0, -1),
         docTitles,
+        memories: savedMemories,
       });
       const includeOwnerInfo = decision.includeOwnerInfo;
       const includeCapabilities = decision.includeCapabilities;
@@ -252,7 +227,7 @@ export async function runCiteFlowAgent({
         durationMs: Date.now() - startedAt,
       });
 
-      return { includeOwnerInfo, includeCapabilities, selectedTools };
+      return { includeOwnerInfo, includeCapabilities, selectedTools, savedMemories };
     })
     .addNode("execute_tools", async (state) => {
       if (state.selectedTools.length === 0) {
@@ -382,18 +357,12 @@ export async function runCiteFlowAgent({
       // New memories are extracted in the background via FreeAI LLM after reply completes.
       if (!state.temporary) {
         try {
-          await connectDB();
-          const user = await User.findById(state.userId)
-            .select("memories")
-            .lean();
-          if (user && user.memories.length > 0) {
-            const memoryBlock = buildMemorySystemContext(
-              user.memories.map((m) => m.content)
-            );
+          if (state.savedMemories.length > 0) {
+            const memoryBlock = buildMemorySystemContext(state.savedMemories);
             if (memoryBlock) {
               blocks.push(memoryBlock);
               contextNotes.push(
-                `${user.memories.length} memor${user.memories.length === 1 ? "y" : "ies"}`
+                `${state.savedMemories.length} memor${state.savedMemories.length === 1 ? "y" : "ies"}`
               );
             }
           }
@@ -403,6 +372,7 @@ export async function runCiteFlowAgent({
             state.activeChatId &&
             state.messages.length > MAX_CONTEXT_MESSAGES
           ) {
+            await connectDB();
             const currentChat = await Chat.findOne({
               _id: state.activeChatId,
               userId: state.userId,

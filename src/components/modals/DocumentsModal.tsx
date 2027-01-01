@@ -95,12 +95,19 @@ export function DocumentsModal({
       const data = await apiJson<{
         document?: DocumentSummary;
         pageCount?: number;
+        truncated?: boolean;
       }>("/api/documents/upload", { method: "POST", body: formData }, "Upload failed.");
       if (!data.document) throw new Error("Upload failed.");
 
       setDocs((prev) => [data.document!, ...prev]);
       const pages = data.pageCount ? ` (${data.pageCount} pages)` : "";
-      onToast(`Added to Knowledge${pages}`);
+      if (data.truncated) {
+        onToast(
+          `Added to Knowledge${pages} · Truncated to ${MAX_DOCUMENT_CHARS.toLocaleString()} chars`
+        );
+      } else {
+        onToast(`Added to Knowledge${pages}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
