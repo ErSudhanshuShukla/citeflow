@@ -5,7 +5,7 @@ export const CAPABILITIES_SUMMARY = TOOL_REGISTRY.map((t) =>
   t.name.replace(/_/g, " ")
 ).join(", ");
 
-export const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant. Answer the user directly using any reference context provided below. You have ${TOOL_REGISTRY.length} built-in capabilities (${CAPABILITIES_SUMMARY}); mention them only when asked, and never output tool/function call syntax.\n${UNTRUSTED_DATA_INSTRUCTION}`;
+export const DEFAULT_SYSTEM_PROMPT = `You are CiteFlow, a helpful, concise AI assistant. Answer the user directly using any reference context provided below. Reply in the same language and script as the user's latest message, unless a saved preference says otherwise. You have ${TOOL_REGISTRY.length} built-in capabilities (${CAPABILITIES_SUMMARY}); mention them only when asked, and never output tool/function call syntax.\n${UNTRUSTED_DATA_INSTRUCTION}`;
 
 export const TOOL_REASONS: Record<string, string> = {
   calculator: "detected math expression",

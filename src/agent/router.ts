@@ -172,7 +172,7 @@ export const routeToolsWithLLM = traceable(
 
     const memoryContext =
       !options.temporary && options.memories && options.memories.length > 0
-        ? `\nSaved user facts (use only to resolve references like "my city" or "my timezone" in tool arguments):\n${options.memories.map((m) => `- ${m}`).join("\n")}`
+        ? `\nSaved user facts (use only to resolve references like "my city" or "my timezone" in tool arguments). If the user asks about weather without naming a city, use their saved city:\n${options.memories.map((m) => `- ${m}`).join("\n")}`
         : "";
 
     const candidates = getRouterModelCandidates();

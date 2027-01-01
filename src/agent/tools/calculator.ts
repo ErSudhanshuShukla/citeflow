@@ -9,13 +9,13 @@ export const calculatorTool: AgentTool = {
   name: "calculator",
   label: "Calculating",
   description:
-    "Evaluates exact arithmetic expressions (+, -, *, /, %, ^, parentheses) safely. Always call for concrete math calculations (e.g. '42 * (18 + 2)', '15% of 200', '2^10'). Do NOT call for conceptual math explanations.",
+   "Evaluates exact arithmetic expressions (+, -, *, /, %, ^, parentheses) safely. Always call for concrete math calculations (e.g. '42 * (18 + 2)', '2^10'). Write percentages as multiplication: 15% of 200 -> '200*15/100'. Never use 'of'; '%' means remainder. Do NOT call for conceptual math explanations.",
   parameters: {
     type: "OBJECT",
     properties: {
       expression: {
         type: "STRING",
-        description: "Math expression to evaluate, e.g. '42 * (18 + 2)'.",
+        description: "Only numbers and + - * / % ^ ( ). Percentages must be written like '200*15/100', never '15% of 200'.",
       },
     },
     required: ["expression"],
