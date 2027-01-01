@@ -45,7 +45,10 @@ export async function createKnowledgeDocument({
       }))
     );
   } catch (err) {
-    await KnowledgeDoc.deleteOne({ _id: doc._id, userId });
+    await Promise.allSettled([
+      KnowledgeChunk.deleteMany({ docId: doc._id, userId }),
+      KnowledgeDoc.deleteOne({ _id: doc._id, userId }),
+    ]);
     throw err;
   }
 
